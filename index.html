@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Carrefour Auchy-les-Mines — Promos, Recettes & Planning</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+  <!-- En-tête -->
+  <header class="bg-blue-900 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div>
+        <h1 class="text-lg sm:text-xl font-bold flex items-center gap-2">
+          🛒 Carrefour Auchy-les-Mines <span class="text-xs bg-red-600 px-2 py-0.5 rounded-full">Remises immédiates</span>
+        </h1>
+        <p id="compteur-promos" class="text-blue-200 text-xs sm:text-sm">Chargement...</p>
+      </div>
+      <nav class="flex flex-wrap gap-1.5 sm:gap-2">
+        <button type="button" onclick="basculerOnglet('promos')" id="tab-promos" class="tab-btn px-3 py-2 rounded-lg text-sm font-medium bg-white text-blue-900 shadow">
+          🏷️ Promos
+        </button>
+        <button type="button" onclick="basculerOnglet('recettes')" id="tab-recettes" class="tab-btn px-3 py-2 rounded-lg text-sm font-medium bg-blue-800 text-white hover:bg-blue-700">
+          🍳 Recettes (<span id="badge-recettes">0</span>)
+        </button>
+        <button type="button" onclick="basculerOnglet('planning')" id="tab-planning" class="tab-btn px-3 py-2 rounded-lg text-sm font-medium bg-blue-800 text-white hover:bg-blue-700">
+          📅 Planning
+        </button>
+        <button type="button" onclick="basculerOnglet('liste')" id="tab-liste" class="tab-btn px-3 py-2 rounded-lg text-sm font-medium bg-blue-800 text-white hover:bg-blue-700">
+          📝 Liste (<span id="badge-liste">0</span>)
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-6">
+
+    <!-- ONGLET 1 : CATALOGUE DES PROMOS -->
+    <section id="vue-promos" class="vue-onglet">
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 mb-6 flex flex-col md:flex-row gap-3">
+        <input
+          type="text"
+          id="recherche"
+          oninput="filtrerPromos()"
+          placeholder="Rechercher un produit ou un ingrédient (ex: poulet, beurre, saumon, pâtes...)"
+          class="flex-1 border border-slate-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-600"
+        />
+        <select id="filtre-rayon" onchange="filtrerPromos()" class="border border-slate-300 rounded-lg px-4 py-2.5 bg-white">
+          <option value="TOUS">Tous les rayons</option>
+        </select>
+      </div>
+      <div id="grille-promos" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"></div>
+    </section>
+
+    <!-- ONGLET 2 : RECETTES & MATCHING PROMOS -->
+    <section id="vue-recettes" class="vue-onglet hidden space-y-6">
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <h2 id="titre-form-recette" class="text-base font-bold text-slate-900">➕ Créer une recette</h2>
+          <button type="button" onclick="basculerModeImport()" class="text-xs font-medium text-blue-700 hover:text-blue-900 bg-blue-50 px-3 py-1.5 rounded-lg">
+            📋 Coller une liste d'ingrédients (Marmiton, notes...)
+          </button>
+        </div>
+
+        <div class="mb-4">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Nom du plat</label>
+          <input type="text" id="recette-nom" placeholder="Ex : Poulet curry coco, Gratin dauphinois, Lasagnes..." class="w-full border border-slate-300 rounded-lg px-3.5 py-2 text-sm focus:ring-2 focus:ring-blue-600 focus:outline-none" />
+        </div>
+
+        <div id="zone-import-rapide" class="hidden mb-4 p-3.5 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+          <label class="block text-xs font-semibold text-slate-700">Colle tes ingrédients (un par ligne, copier-coller Marmiton brut ou sur une ligne) :</label>
+          <textarea id="texte-import-masse" rows="4" placeholder="500g filet de poulet&#10;20cl lait de coco&#10;300g riz basmati&#10;2 oignons" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm"></textarea>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="basculerModeImport()" class="px-3 py-1.5 text-xs text-slate-600 hover:text-slate-800">Annuler</button>
+            <button type="button" onclick="importerBlocIngredients()" class="px-3 py-1.5 text-xs font-medium bg-blue-900 text-white rounded-lg hover:bg-blue-800">Ajouter ces lignes</button>
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Ajouter un ingrédient (tape pour voir les promos compatibles)</label>
+          <div class="flex flex-col sm:flex-row gap-2 relative">
+            <input type="text" id="saisie-qte" placeholder="Qté (ex: 500 g)" class="sm:w-36 border border-slate-300 rounded-lg px-3 py-2 text-sm" onkeydown="if(event.key==='Enter'){event.preventDefault(); validerLigneIngredient();}" />
+            <div class="flex-1 relative">
+              <input
+                type="text"
+                id="saisie-ing"
+                autocomplete="off"
+                oninput="suggererIngredients()"
+                onkeydown="gererToucheIngredient(event)"
+                placeholder="Ingrédient (ex: poulet, beurre, crème, saumon...)"
+                class="w-full border border-slate-300 rounded-lg px-3.5 py-2 text-sm focus:ring-2 focus:ring-blue-600 focus:outline-none"
+              />
+              <div id="suggestions-ing" class="hidden absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-20 max-h-56 overflow-y-auto divide-y divide-slate-100"></div>
+            </div>
+            <button type="button" onclick="validerLigneIngredient()" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium shrink-0">
+              + Ajouter
+            </button>
+          </div>
+        </div>
+
+        <div id="liste-ing-brouillon" class="flex flex-wrap gap-2 min-h-[38px] p-2.5 bg-slate-50 rounded-lg border border-dashed border-slate-300 mb-4">
+          <span class="text-xs text-slate-400 self-center">Aucun ingrédient ajouté pour le moment...</span>
+        </div>
+
+        <div class="flex items-center justify-end gap-2">
+          <button type="button" id="btn-annuler-edition" onclick="reinitialiserFormRecette()" class="hidden px-4 py-2 rounded-lg text-sm text-slate-600 hover:bg-slate-100">
+            Annuler la modification
+          </button>
+          <button type="button" onclick="enregistrerRecette()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-lg text-sm font-medium shadow-sm">
+            💾 Enregistrer la recette
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <h2 class="text-base font-bold text-slate-900 mb-3">Tes recettes (classées par nombre d'ingrédients en promo cette semaine)</h2>
+        <div id="grille-recettes" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+    </section>
+
+    <!-- ONGLET 3 : PLANNING REPAS DE LA SEMAINE -->
+    <section id="vue-planning" class="vue-onglet hidden">
+      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200 mb-5">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Planning des repas de la semaine</h2>
+            <p class="text-sm text-slate-500">Les ingrédients des repas planifiés s'ajoutent automatiquement à ta liste de courses avec leurs promos.</p>
+          </div>
+          <button type="button" onclick="viderPlanning()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 py-2 rounded-lg text-xs font-medium">
+            Réinitialiser la semaine
+          </button>
+        </div>
+        <div id="grille-planning" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+      </div>
+    </section>
+
+    <!-- ONGLET 4 : LISTE DE COURSES FUSIONNÉE PAR RAYON -->
+    <section id="vue-liste" class="vue-onglet hidden">
+      <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 mb-6">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">Liste de courses complète (Repas + Promos sélectionnées)</h2>
+            <p class="text-sm text-slate-500">Regroupée par rayon pour optimiser le parcours à Auchy-les-Mines.</p>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" onclick="copierListe()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm">
+              📋 Copier pour Google Keep
+            </button>
+            <button type="button" onclick="viderPromosManuelles()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 py-2 rounded-lg text-xs">
+              Vider promos ajoutées
+            </button>
+          </div>
+        </div>
+        <div id="contenu-liste" class="space-y-6"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // --- CONFIGURATION SUPABASE ---
+    const SUPABASE_URL = "https://jgpsmhhkjzofynbdbqib.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_qpmyjVsHxVkO95MFfZXx7w_2egB3Za1";
+
+    let db = null;
+    try {
+      db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    } catch (e) {
+      document.getElementById("compteur-promos").textContent = "Erreur initialisation Supabase : " + e.message;
+    }
+
+    const JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
+    const MOMENTS = ["Midi", "Soir"];
+
+    let toutesLesPromos = [];
+    let motsClesPromos = [];
+    let recettes = [];
+    let planning = {};
+    let promosManuelles = JSON.parse(localStorage.getItem("carrefour_liste") || "[]");
+    let ingredientsMasquesListe = new Set();
+
+    let ingredientsBrouillon = [];
+    let recetteEnCoursEditionId = null;
+
+    function basculerMasquerItemListe(cle) {
+      if (ingredientsMasquesListe.has(cle)) ingredientsMasquesListe.delete(cle);
+      else ingredientsMasquesListe.add(cle);
+      majBadgeListe();
+      afficherListeCourses();
+    }
+
+    function basculerOnglet(onglet) {
+      document.querySelectorAll(".vue-onglet").forEach(el => el.classList.add("hidden"));
+      const cible = document.getElementById("vue-" + onglet);
+      if (cible) cible.classList.remove("hidden");
+
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.classList.remove("bg-white", "text-blue-900", "shadow");
+        btn.classList.add("bg-blue-800", "text-white");
+      });
+      const actif = document.getElementById("tab-" + onglet);
+      if (actif) {
+        actif.classList.remove("bg-blue-800", "text-white");
+        actif.classList.add("bg-white", "text-blue-900", "shadow");
+      }
+
+      if (onglet === "liste") afficherListeCourses();
+    }
+
+    function voirPromo(libelleProduit) {
+      basculerOnglet("promos");
+      document.getElementById("filtre-rayon").value = "TOUS";
+      const inputRecherche = document.getElementById("recherche");
+      inputRecherche.value = libelleProduit;
+      filtrerPromos();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    async function initialiser() {
+      if (!db || SUPABASE_ANON_KEY.includes("VOTRE_CLE")) {
+        document.getElementById("compteur-promos").textContent = "⚠️ Clé SUPABASE_ANON_KEY manquante dans index.html";
+        return;
+      }
+
+      const [res1, res2, resRecettes, resPlanning] = await Promise.all([
+        db.from("promos_semaine").select("*").order("rayon", { ascending: true }).range(0, 999),
+        db.from("promos_semaine").select("*").order("rayon", { ascending: true }).range(1000, 2500),
+        db.from("recettes").select("*").order("created_at", { ascending: false }),
+        db.from("planning_semaine").select("*")
+      ]);
+
+      if (res1.error) {
+        document.getElementById("compteur-promos").textContent = "Erreur Supabase : " + res1.error.message;
+        return;
+      }
+
+      toutesLesPromos = [...(res1.data || []), ...(res2.data || [])];
+      motsClesPromos = [...new Set(toutesLesPromos.map(p => (p.mot_cle_matching || "").toLowerCase().trim()).filter(Boolean))].sort();
+      recettes = resRecettes.data || [];
+      planning = {};
+      (resPlanning.data || []).forEach(row => {
+        planning[row.creneau] = row.recette_id;
+      });
+
+      document.getElementById("compteur-promos").textContent = `${toutesLesPromos.length} remises immédiates actives`;
+      document.getElementById("badge-recettes").textContent = recettes.length;
+
+      const rayonsUniques = [...new Set(toutesLesPromos.map(p => p.rayon).filter(Boolean))].sort();
+      const selectRayon = document.getElementById("filtre-rayon");
+      rayonsUniques.forEach(r => {
+        const opt = document.createElement("option");
+        opt.value = r;
+        opt.textContent = r;
+        selectRayon.appendChild(opt);
+      });
+
+      majBadgeListe();
+      filtrerPromos();
+      afficherRecettes();
+      afficherPlanning();
+    }
+
+    function normaliserIngredientsRecette(ingredients) {
+      return (ingredients || []).map(item => {
+        if (typeof item === "string") return { nom: item.trim().toLowerCase(), quantite: "", promoIndex: 0 };
+        return {
+          nom: (item.nom || "").trim().toLowerCase(),
+          quantite: (item.quantite || "").trim(),
+          promoIndex: item.promoIndex !== undefined ? item.promoIndex : 0
+        };
+      }).filter(i => i.nom);
+    }
+
+    function obtenirPromoSelectionnee(item) {
+      const promos = trouverPromosPourIngredient(item.nom);
+      const idx = item.promoIndex !== undefined ? item.promoIndex : 0;
+      if (promos.length === 0 || idx < 0) return { promo: null, promos };
+      return { promo: promos[idx] || promos[0], promos };
+    }
+
+    function trouverPromosPourIngredient(ingredient) {
+      const ing = (ingredient || "").toLowerCase().trim();
+      if (!ing) return [];
+
+      // Racine singulier/pluriel (ex: "carotte" -> "carottes?", "poireau" -> "poireaux?")
+      const racine = ing
+        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+        .replace(/(eau|au|eu)$/i, "$1x?")
+        .replace(/s$/i, "") + "s?";
+      const regexMotEntier = new RegExp(`(?:^|[\\s,'’-])${racine}(?:$|[\\s,'’.-])`, "i");
+
+      // Plats préparés / déclinaisons apéritives à exclure si l'utilisateur cherche un ingrédient brut
+      const regexPlatPrepare = /^(?:soupe|velouté|purée|poêlée|gratin|éclaté|écrasé|houmous|salade|jus|nectar|smoothie|compote|tarte|quiche|cake|biscuit|chips|gâteau|glace|sorbet|yaourt|crème dessert|sauce|bouillon)\b|\b(?:râpées?|cocktails?|apéritifs?|apéritives?|feuilletées?|briochées?)\b/i;
+
+      // Extrait uniquement le produit principal avant toute préposition ("de", "à", "au", "aux", "avec", "et"...)
+      const extraireProduitPrincipal = (texte) => {
+        return texte
+          .split(/\s+(?:de|d'|des|du|à\s+la|à\s+l'|au|aux|avec|et|saveur|façon|goût|farcis?|farcies?|garnis?|garnies?)\b/i)[0]
+          .trim();
+      };
+
+      return toutesLesPromos.filter(p => {
+        const mcBrut = (p.mot_cle_matching || "").toLowerCase().trim();
+        const libBrut = (p.libelle_brut || "").toLowerCase().trim();
+
+        // Si l'utilisateur ne cherche pas lui-même un produit préparé/apéritif, on l'écarte
+        if (!regexPlatPrepare.test(ing) && (regexPlatPrepare.test(libBrut) || regexPlatPrepare.test(mcBrut))) {
+          return false;
+        }
+
+        // Priorité au produit principal du libellé brut (ex: "Carottes des sables" -> "carottes")
+        const sujetLib = extraireProduitPrincipal(libBrut);
+        if (regexMotEntier.test(sujetLib)) return true;
+
+        // Sinon vérification sur le sujet principal du mot-clé IA
+        if (mcBrut) {
+          const sujetMc = extraireProduitPrincipal(mcBrut);
+          return sujetMc === ing || regexMotEntier.test(sujetMc);
+        }
+
+        return false;
+      });
+    }
+
+    function filtrerPromos() {
+      const terme = document.getElementById("recherche").value.toLowerCase().trim();
+      const rayonChoisi = document.getElementById("filtre-rayon").value;
+
+      const filtrees = toutesLesPromos.filter(p => {
+        const matchRayon = rayonChoisi === "TOUS" || p.rayon === rayonChoisi;
+        const matchTexte = !terme ||
+          (p.libelle_brut && p.libelle_brut.toLowerCase().includes(terme)) ||
+          (p.mot_cle_matching && p.mot_cle_matching.toLowerCase().includes(terme));
+        return matchRayon && matchTexte;
+      });
+
+      const grille = document.getElementById("grille-promos");
+      const aAfficher = filtrees.slice(0, 200);
+      if (aAfficher.length === 0) {
+        grille.innerHTML = `<p class="col-span-full text-center text-slate-500 py-10">Aucune promotion trouvée.</p>`;
+        return;
+      }
+
+      grille.innerHTML = aAfficher.map(p => {
+        const estSel = promosManuelles.some(item => item.id === p.id);
+        return `
+          <div class="bg-white rounded-xl border ${estSel ? 'border-emerald-500 ring-2 ring-emerald-200' : 'border-slate-200'} p-4 flex flex-col justify-between shadow-sm">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="text-xs font-semibold px-2 py-0.5 rounded bg-red-100 text-red-700">${p.type_remise || 'Promo'}</span>
+                <span class="text-xs text-slate-500 bg-slate-100 px-2 py-0.5 rounded">${p.rayon || 'Alimentaire'}</span>
+              </div>
+              <h3 class="font-semibold text-slate-900 text-sm leading-snug mb-1">${p.libelle_brut}</h3>
+              <p class="text-xs text-slate-400">Fin : ${p.date_fin || '-'}</p>
+            </div>
+            <div class="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between">
+              <span class="text-base font-bold text-blue-900">${p.prix_promo || ''}</span>
+              <button
+                type="button"
+                onclick="basculerPromoById('${p.id}')"
+                class="px-3 py-1.5 rounded-lg text-xs font-medium ${estSel ? 'bg-emerald-600 text-white' : 'bg-blue-50 text-blue-700 hover:bg-blue-100'}">
+                ${estSel ? '✓ Ajouté' : '+ Liste'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function basculerPromoById(id) {
+      const promo = toutesLesPromos.find(p => String(p.id) === String(id)) || promosManuelles.find(p => String(p.id) === String(id));
+      if (!promo) return;
+      const idx = promosManuelles.findIndex(item => String(item.id) === String(id));
+      if (idx >= 0) promosManuelles.splice(idx, 1);
+      else promosManuelles.push(promo);
+      localStorage.setItem("carrefour_liste", JSON.stringify(promosManuelles));
+      majBadgeListe();
+      filtrerPromos();
+      if (!document.getElementById("vue-liste").classList.contains("hidden")) {
+        afficherListeCourses();
+      }
+    }
+
+    function suggererIngredients() {
+      const saisie = document.getElementById("saisie-ing").value.toLowerCase().trim();
+      const box = document.getElementById("suggestions-ing");
+      if (saisie.length < 2) {
+        box.classList.add("hidden");
+        return;
+      }
+
+      const matches = motsClesPromos.filter(mc => mc.includes(saisie)).slice(0, 8);
+      if (matches.length === 0) {
+        box.classList.add("hidden");
+        return;
+      }
+
+      box.innerHTML = matches.map(mc => {
+        const nbPromos = trouverPromosPourIngredient(mc).length;
+        return `
+          <button type="button" onclick="choisirSuggestion('${mc.replace(/'/g, "\\'")}')" class="w-full text-left px-3.5 py-2 text-xs hover:bg-blue-50 flex items-center justify-between">
+            <span class="font-medium text-slate-800">${mc}</span>
+            <span class="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full font-semibold">${nbPromos} promo(s)</span>
+          </button>
+        `;
+      }).join("");
+      box.classList.remove("hidden");
+    }
+
+    function choisirSuggestion(motCle) {
+      document.getElementById("saisie-ing").value = motCle;
+      document.getElementById("suggestions-ing").classList.add("hidden");
+      validerLigneIngredient();
+    }
+
+    function gererToucheIngredient(e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        document.getElementById("suggestions-ing").classList.add("hidden");
+        validerLigneIngredient();
+      } else if (e.key === "Escape") {
+        document.getElementById("suggestions-ing").classList.add("hidden");
+      }
+    }
+
+    function validerLigneIngredient() {
+      const inputIng = document.getElementById("saisie-ing");
+      const inputQte = document.getElementById("saisie-qte");
+      const nom = inputIng.value.trim().toLowerCase();
+      const quantite = inputQte.value.trim();
+
+      if (!nom) return;
+
+      ingredientsBrouillon.push({ nom, quantite, promoIndex: 0 });
+      inputIng.value = "";
+      inputQte.value = "";
+      document.getElementById("suggestions-ing").classList.add("hidden");
+      inputIng.focus();
+      afficherBrouillonIngredients();
+    }
+
+    function retirerIngredientBrouillon(index) {
+      ingredientsBrouillon.splice(index, 1);
+      afficherBrouillonIngredients();
+    }
+
+    function changerPromoBrouillon(index, totalPromos) {
+      const item = ingredientsBrouillon[index];
+      if (!item) return;
+      const courant = item.promoIndex !== undefined ? item.promoIndex : 0;
+      item.promoIndex = courant + 1 < totalPromos ? courant + 1 : -1;
+      afficherBrouillonIngredients();
+    }
+
+    function afficherBrouillonIngredients() {
+      const conteneur = document.getElementById("liste-ing-brouillon");
+      if (ingredientsBrouillon.length === 0) {
+        conteneur.innerHTML = `<span class="text-xs text-slate-400 self-center">Aucun ingrédient ajouté pour le moment...</span>`;
+        return;
+      }
+
+      conteneur.innerHTML = ingredientsBrouillon.map((item, idx) => {
+        const { promo: topPromo, promos } = obtenirPromoSelectionnee(item);
+        const promoIdx = item.promoIndex !== undefined ? item.promoIndex : 0;
+        const enPromo = Boolean(topPromo);
+        const libelleEchappe = topPromo ? topPromo.libelle_brut.replace(/'/g, "\\'") : "";
+
+        return `
+          <span class="inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border ${enPromo ? 'bg-emerald-50 text-emerald-900 border-emerald-300' : 'bg-white text-slate-700 border-slate-300'} shadow-sm">
+            ${enPromo ? '🏷️' : '•'}
+            ${item.quantite ? `<strong class="text-slate-900">${item.quantite}</strong>` : ''}
+            <span>${item.nom}</span>
+            ${enPromo ? `
+              <button type="button" onclick="voirPromo('${libelleEchappe}')" title="Voir ce produit dans le catalogue" class="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-0.5 rounded-full text-[11px] transition">
+                <span>${topPromo.type_remise}</span>
+                <span class="opacity-95">• ${topPromo.libelle_brut} (${topPromo.prix_promo}) ↗</span>
+              </button>
+              <button type="button" onclick="changerPromoBrouillon(${idx}, ${promos.length})" title="Changer de promo ou ignorer" class="bg-emerald-200 hover:bg-emerald-300 text-emerald-900 px-2 py-0.5 rounded-full text-[11px] font-bold">
+                ↻ ${promos.length > 1 ? `(${promoIdx + 1}/${promos.length})` : 'Ignorer'}
+              </button>
+            ` : (promos.length > 0 ? `
+              <button type="button" onclick="changerPromoBrouillon(${idx}, ${promos.length})" class="text-[11px] text-emerald-700 underline">
+                Remettre promo (${promos.length})
+              </button>
+            ` : '')}
+            <button type="button" onclick="retirerIngredientBrouillon(${idx})" aria-label="Supprimer cet ingrédient" class="ml-auto sm:ml-1 inline-flex items-center justify-center w-6 h-6 rounded-full bg-red-100 text-red-700 hover:bg-red-200 font-bold text-xs shrink-0">✕</button>
+          </span>
+        `;
+      }).join("");
+    }
+
+    function basculerModeImport() {
+      document.getElementById("zone-import-rapide").classList.toggle("hidden");
+    }
+
+    function importerBlocIngredients() {
+      let texte = document.getElementById("texte-import-masse").value.trim();
+      if (!texte) return;
+
+      // 1. Si tout est collé sur une seule ligne (ex: barre d'adresse), insère un saut de ligne avant chaque quantité chiffrée ou ingrédient courant
+      if (!texte.includes("\n")) {
+        texte = texte.replace(/\s+(?=\d+(?:[.,\/]\d+)?\s*(?:g|kg|mg|ml|cl|dl|l|c\.?\s*à\s*[sc]|cuillères?|pincées?|gousses?|tranches?|boîtes?|sachets?|brins?|feuilles?|morceaux?|paquets?)?\b)/gi, "\n");
+        texte = texte.replace(/\s+(?=(?:oignons?|échalotes?|ail|persil|ciboulette|coriandre|basilic|thym|laurier|romarin|sel|poivre|huile|beurre|eau|farine|sucre|bouquet garni)\b)/gi, "\n");
+      }
+
+      const lignes = texte.split(/\r?\n/).map(l => l.replace(/^[-*•·]\s*/, "").trim()).filter(Boolean);
+      const regexQteSeule = /^(\d+(?:[.,\/]\d+)?\s*(?:g|kg|mg|ml|cl|dl|l|c\.?\s*à\s*[sc]\.?|cuillères?\s+à\s+(?:soupe|café)|pincées?|gousses?|tranches?|boîtes?|sachets?|brins?|feuilles?|morceaux?|paquets?|pièces?)?)$/i;
+      const nettoyerPrefixe = s => s.replace(/^(?:de\s+|d'|des\s+|du\s+)/i, "").trim().toLowerCase();
+
+      for (let i = 0; i < lignes.length; i++) {
+        const courante = lignes[i];
+        const suivante = lignes[i + 1] || "";
+        const apresSuivante = lignes[i + 2] || "";
+
+        // Motif Marmiton sur 3 lignes : [Nom icône] / [Quantité] / [de Nom complet]
+        if (!regexQteSeule.test(courante) && regexQteSeule.test(suivante) && apresSuivante) {
+          ingredientsBrouillon.push({
+            quantite: suivante,
+            nom: nettoyerPrefixe(apresSuivante),
+            promoIndex: 0
+          });
+          i += 2;
+          continue;
+        }
+
+        // Motif Marmiton sans quantité sur 2 lignes : [Nom icône] / [Nom identique]
+        if (!regexQteSeule.test(courante) && courante.toLowerCase() === suivante.toLowerCase()) {
+          ingredientsBrouillon.push({
+            quantite: "",
+            nom: nettoyerPrefixe(courante),
+            promoIndex: 0
+          });
+          i += 1;
+          continue;
+        }
+
+        // Motif Marmiton sur 2 lignes : [Quantité] / [de Nom]
+        if (regexQteSeule.test(courante) && suivante && !regexQteSeule.test(suivante)) {
+          ingredientsBrouillon.push({
+            quantite: courante,
+            nom: nettoyerPrefixe(suivante),
+            promoIndex: 0
+          });
+          i += 1;
+          continue;
+        }
+
+        // Motif classique sur 1 ligne : "100 g de lardons fumés" ou "oignon blanc"
+        const match = courante.match(
+          /^(\d+(?:[.,\/]\d+)?\s*(?:g|kg|mg|ml|cl|dl|l|c\.?\s*à\s*[sc]\.?|cuillères?\s+à\s+(?:soupe|café)|pincées?|gousses?|tranches?|boîtes?|sachets?|brins?|feuilles?|morceaux?|paquets?|pièces?)?)\s+(?:de\s+|d'|des\s+|du\s+)?(.+)$/i
+        );
+
+        if (match) {
+          ingredientsBrouillon.push({
+            quantite: match[1].trim(),
+            nom: match[2].trim().toLowerCase(),
+            promoIndex: 0
+          });
+        } else if (!regexQteSeule.test(courante)) {
+          ingredientsBrouillon.push({
+            quantite: "",
+            nom: nettoyerPrefixe(courante),
+            promoIndex: 0
+          });
+        }
+      }
+
+      document.getElementById("texte-import-masse").value = "";
+      document.getElementById("zone-import-rapide").classList.add("hidden");
+      afficherBrouillonIngredients();
+    }
+
+    function chargerRecettePourEdition(id) {
+      const rec = recettes.find(r => r.id === id);
+      if (!rec) return;
+      recetteEnCoursEditionId = id;
+      document.getElementById("titre-form-recette").textContent = `✏️ Modifier la recette : ${rec.nom}`;
+      document.getElementById("recette-nom").value = rec.nom;
+      ingredientsBrouillon = normaliserIngredientsRecette(rec.ingredients);
+      document.getElementById("btn-annuler-edition").classList.remove("hidden");
+      afficherBrouillonIngredients();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function reinitialiserFormRecette() {
+      recetteEnCoursEditionId = null;
+      document.getElementById("titre-form-recette").textContent = "➕ Créer une recette";
+      document.getElementById("recette-nom").value = "";
+      document.getElementById("saisie-ing").value = "";
+      document.getElementById("saisie-qte").value = "";
+      ingredientsBrouillon = [];
+      document.getElementById("btn-annuler-edition").classList.add("hidden");
+      afficherBrouillonIngredients();
+    }
+
+    async function enregistrerRecette() {
+      if (document.getElementById("saisie-ing").value.trim()) {
+        validerLigneIngredient();
+      }
+
+      const nom = document.getElementById("recette-nom").value.trim();
+      if (!nom || ingredientsBrouillon.length === 0) {
+        return alert("Indique le nom du plat et ajoute au moins un ingrédient.");
+      }
+
+      if (recetteEnCoursEditionId) {
+        const { data, error } = await db
+          .from("recettes")
+          .update({ nom, ingredients: ingredientsBrouillon })
+          .eq("id", recetteEnCoursEditionId)
+          .select();
+        if (error) return alert("Erreur : " + error.message);
+
+        const idx = recettes.findIndex(r => r.id === recetteEnCoursEditionId);
+        if (idx >= 0) recettes[idx] = data[0];
+      } else {
+        const { data, error } = await db
+          .from("recettes")
+          .insert([{ nom, ingredients: ingredientsBrouillon }])
+          .select();
+        if (error) return alert("Erreur : " + error.message);
+        recettes.unshift(data[0]);
+      }
+
+      document.getElementById("badge-recettes").textContent = recettes.length;
+      reinitialiserFormRecette();
+      afficherRecettes();
+      afficherPlanning();
+      majBadgeListe();
+    }
+
+    async function supprimerRecette(id) {
+      if (!confirm("Supprimer cette recette ?")) return;
+      await db.from("recettes").delete().eq("id", id);
+      recettes = recettes.filter(r => r.id !== id);
+      Object.keys(planning).forEach(k => { if (planning[k] === id) delete planning[k]; });
+      document.getElementById("badge-recettes").textContent = recettes.length;
+      afficherRecettes();
+      afficherPlanning();
+      majBadgeListe();
+    }
+
+    function afficherRecettes() {
+      const grille = document.getElementById("grille-recettes");
+      if (recettes.length === 0) {
+        grille.innerHTML = `<p class="col-span-full text-slate-500 text-sm">Aucune recette enregistrée. Crée tes plats habituels ci-dessus pour voir leurs ingrédients en promotion.</p>`;
+        return;
+      }
+
+      const enrichies = recettes.map(r => {
+        const ingsNormalises = normaliserIngredientsRecette(r.ingredients);
+        const detailsIng = ingsNormalises.map(ing => {
+          const { promo, promos } = obtenirPromoSelectionnee(ing);
+          return { ...ing, promoChoisie: promo, promos };
+        });
+        const nbEnPromo = detailsIng.filter(d => Boolean(d.promoChoisie)).length;
+        return { ...r, detailsIng, nbEnPromo };
+      }).sort((a, b) => b.nbEnPromo - a.nbEnPromo);
+
+      grille.innerHTML = enrichies.map(r => `
+        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="flex items-start justify-between gap-2 mb-2">
+              <h3 class="font-bold text-slate-900">${r.nom}</h3>
+              <span class="text-xs font-semibold px-2 py-0.5 rounded-full shrink-0 ${r.nbEnPromo > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}">
+                ${r.nbEnPromo}/${r.detailsIng.length} en promo
+              </span>
+            </div>
+            <ul class="space-y-1.5 mt-3">
+              ${r.detailsIng.map(d => {
+                const topPromo = d.promoChoisie;
+                const libelleEchappe = topPromo ? topPromo.libelle_brut.replace(/'/g, "\\'") : "";
+                return `
+                  <li class="text-xs flex flex-col gap-1 ${topPromo ? 'text-emerald-900 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-lg' : 'text-slate-600 px-2'}">
+                    <div class="flex items-center justify-between gap-2">
+                      <span>• ${d.quantite ? `<strong>${d.quantite}</strong> ` : ''}${d.nom}</span>
+                      ${topPromo
+                        ? `<span class="text-[10px] font-bold bg-emerald-600 text-white px-1.5 py-0.5 rounded shrink-0">${topPromo.type_remise} (${topPromo.prix_promo})</span>`
+                        : '<span class="text-slate-400">standard</span>'}
+                    </div>
+                    ${topPromo ? `
+                      <button type="button" onclick="voirPromo('${libelleEchappe}')" class="text-left text-[11px] text-emerald-700 hover:text-emerald-950 underline flex items-center justify-between gap-1">
+                        <span class="truncate">👉 ${topPromo.libelle_brut}</span>
+                        <span class="shrink-0 font-semibold">Voir ↗</span>
+                      </button>
+                    ` : ''}
+                  </li>
+                `;
+              }).join("")}
+            </ul>
+          </div>
+          <div class="mt-4 pt-2.5 border-t border-slate-100 flex justify-between items-center">
+            <button type="button" onclick="chargerRecettePourEdition('${r.id}')" class="text-xs font-medium text-blue-700 hover:text-blue-900">✏️ Modifier</button>
+            <button type="button" onclick="supprimerRecette('${r.id}')" class="text-xs text-red-500 hover:text-red-700">Supprimer</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function afficherPlanning() {
+      const grille = document.getElementById("grille-planning");
+
+      const recettesTriees = recettes.map(r => {
+        const ings = normaliserIngredientsRecette(r.ingredients);
+        const nb = ings.filter(ing => Boolean(obtenirPromoSelectionnee(ing).promo)).length;
+        return { ...r, nb };
+      }).sort((a, b) => b.nb - a.nb);
+
+      grille.innerHTML = JOURS.map(jour => `
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-3">
+          <h3 class="font-bold text-blue-900 text-sm border-b border-slate-200 pb-1.5">${jour}</h3>
+          ${MOMENTS.map(moment => {
+            const creneau = `${jour} - ${moment}`;
+            const selectedId = planning[creneau] || "";
+            return `
+              <div>
+                <label class="block text-xs font-medium text-slate-500 mb-1">${moment}</label>
+                <select onchange="choisirRepas('${creneau}', this.value)" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+                  <option value="">-- Libre --</option>
+                  ${recettesTriees.map(r => `
+                    <option value="${r.id}" ${r.id === selectedId ? 'selected' : ''}>
+                      ${r.nb > 0 ? `🔥 (${r.nb} promo) ` : ''}${r.nom}
+                    </option>
+                  `).join("")}
+                </select>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `).join("");
+    }
+
+    async function choisirRepas(creneau, recetteId) {
+      if (!recetteId) {
+        delete planning[creneau];
+        await db.from("planning_semaine").delete().eq("creneau", creneau);
+      } else {
+        planning[creneau] = recetteId;
+        await db.from("planning_semaine").upsert({ creneau, recette_id: recetteId }, { onConflict: "creneau" });
+      }
+      majBadgeListe();
+    }
+
+    async function viderPlanning() {
+      planning = {};
+      ingredientsMasquesListe.clear();
+      await db.from("planning_semaine").delete().neq("creneau", "");
+      afficherPlanning();
+      majBadgeListe();
+    }
+
+    function construireItemsListe(inclureMasques = false) {
+      const items = [];
+
+      Object.entries(planning).forEach(([creneau, recetteId]) => {
+        const rec = recettes.find(r => r.id === recetteId);
+        if (!rec) return;
+        const ings = normaliserIngredientsRecette(rec.ingredients);
+        ings.forEach((ing, idxIng) => {
+          const cle = `${creneau}__${recetteId}__${idxIng}`;
+          const estMasque = ingredientsMasquesListe.has(cle);
+          if (estMasque && !inclureMasques) return;
+
+          const { promo: meilleure } = obtenirPromoSelectionnee(ing);
+          const labelQte = ing.quantite ? ` (${ing.quantite})` : "";
+          items.push({
+            cle,
+            estMasque,
+            rayon: meilleure ? (meilleure.rayon || "Épicerie") : "À acheter (hors promo)",
+            texte: meilleure
+              ? `${ing.nom.toUpperCase()}${labelQte} → ${meilleure.libelle_brut}`
+              : `${ing.nom}${labelQte} — ${rec.nom}`,
+            libellePromo: meilleure ? meilleure.libelle_brut : null,
+            badge: meilleure ? meilleure.type_remise : null,
+            prix: meilleure ? meilleure.prix_promo : "",
+            source: "planning"
+          });
+        });
+      });
+
+      promosManuelles.forEach(p => {
+        items.push({
+          id: p.id,
+          rayon: p.rayon || "Autres",
+          texte: p.libelle_brut,
+          libellePromo: p.libelle_brut,
+          badge: p.type_remise,
+          prix: p.prix_promo,
+          source: "manuel"
+        });
+      });
+
+      return items;
+    }
+
+    function majBadgeListe() {
+      document.getElementById("badge-liste").textContent = construireItemsListe(false).length;
+    }
+
+    function afficherListeCourses() {
+      const conteneur = document.getElementById("contenu-liste");
+      const tousItems = construireItemsListe(true);
+      const actifs = tousItems.filter(it => !it.estMasque);
+      const masques = tousItems.filter(it => it.estMasque);
+
+      if (tousItems.length === 0) {
+        conteneur.innerHTML = `<p class="text-slate-500 text-center py-8">Planifie un repas ou ajoute des promotions depuis le catalogue pour générer ta liste.</p>`;
+        return;
+      }
+
+      const parRayon = {};
+      actifs.forEach(it => {
+        if (!parRayon[it.rayon]) parRayon[it.rayon] = [];
+        parRayon[it.rayon].push(it);
+      });
+
+      let html = Object.entries(parRayon).map(([rayon, liste]) => `
+        <div>
+          <h3 class="font-bold text-blue-900 bg-blue-50 px-3 py-1.5 rounded-lg mb-2">${rayon} (${liste.length})</h3>
+          <ul class="divide-y divide-slate-100">
+            ${liste.map(it => {
+              const libelleRecherche = (it.libellePromo || it.texte).replace(/'/g, "\\'");
+              return `
+                <li class="py-2.5 flex items-center justify-between gap-2">
+                  <div class="min-w-0 flex-1">
+                    ${it.badge
+                      ? `<button type="button" onclick="voirPromo('${libelleRecherche}')" class="text-left font-medium text-sm text-blue-950 hover:text-blue-700 underline decoration-emerald-400 break-words">${it.texte} ↗</button>`
+                      : `<span class="font-medium text-sm break-words">${it.texte}</span>`
+                    }
+                    ${it.badge ? `<span class="ml-2 text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded inline-block">${it.badge}</span>` : ''}
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    ${it.prix ? `<span class="font-bold text-sm text-slate-700">${it.prix}</span>` : ''}
+                    ${it.source === 'manuel'
+                      ? `<button type="button" onclick="basculerPromoById('${it.id}')" class="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 text-xs font-semibold">Retirer</button>`
+                      : `<button type="button" onclick="basculerMasquerItemListe('${it.cle}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-red-50 hover:text-red-600 text-xs font-semibold">Déjà en stock ×</button>`
+                    }
+                  </div>
+                </li>
+              `;
+            }).join("")}
+          </ul>
+        </div>
+      `).join("");
+
+      if (masques.length > 0) {
+        html += `
+          <div class="pt-4 border-t border-slate-200">
+            <p class="text-xs font-semibold text-slate-400 mb-2">Déjà dans le placard (${masques.length}) — cliquer pour remettre dans la liste :</p>
+            <div class="flex flex-wrap gap-2">
+              ${masques.map(it => `
+                <button type="button" onclick="basculerMasquerItemListe('${it.cle}')" class="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-500 line-through hover:bg-slate-200">
+                  ${it.texte} ↺
+                </button>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      }
+
+      conteneur.innerHTML = html;
+    }
+
+    function copierListe() {
+      const items = construireItemsListe(false);
+      if (items.length === 0) return;
+      const parRayon = {};
+      items.forEach(it => {
+        if (!parRayon[it.rayon]) parRayon[it.rayon] = [];
+        const details = [it.prix, it.badge].filter(Boolean).join(" | ");
+        parRayon[it.rayon].push(`- [ ] ${it.texte}${details ? ` (${details})` : ''}`);
+      });
+
+      const texte = "🛒 COURSES CARREFOUR AUCHY-LES-MINES\n\n" +
+        Object.entries(parRayon).map(([r, lignes]) => `== ${r.toUpperCase()} ==\n${lignes.join("\n")}`).join("\n\n");
+
+      navigator.clipboard.writeText(texte);
+      alert("Liste copiée ! Tu peux la coller dans Google Keep.");
+    }
+
+    function viderPromosManuelles() {
+      promosManuelles = [];
+      localStorage.setItem("carrefour_liste", "[]");
+      majBadgeListe();
+      afficherListeCourses();
+    }
+
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#saisie-ing") && !e.target.closest("#suggestions-ing")) {
+        document.getElementById("suggestions-ing").classList.add("hidden");
+      }
+    });
+
+    initialiser();
+  </script>
+</body>
+</html>
