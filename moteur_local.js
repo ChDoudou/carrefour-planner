@@ -71,6 +71,10 @@ const donnees = {
   },
   "max": 8,
   "nature": {
+    "riz": [
+      "\\b(micro ondes?|cuisine\\w*|fac?on|sauce|cantonais|au lait|precu\\w*|2 *(min|mn))\\b",
+      ["\\b(basmati|long|thai|complet)\\b"]
+    ],
     "carotte": [
       "\\b(rapee?s?|cuit\\w*|cuisine\\w*|jus|puree|soupe|salade|rondelles?|vinaigrette|sauce|aux|avec)\\b",
       []
@@ -3340,7 +3344,7 @@ function preparer(produits) {
                      !titre.some(m => ["sel","sale","demi"].includes(m)))) exacts.push(p);
             }
         }
-        const filtre = filtresNature.get(termes[0]);
+        const filtre = termes[0] === "riz" && termes.length > 1 ? null : filtresNature.get(termes[0]);
         if (!filtre || termes.slice(1).some(t =>
             ["cocktail","semoule","poudre","conserve","cuite","rapee","frit","frite"].includes(t)))
             return {exacts, alternatives};

@@ -7,6 +7,38 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="./moteur_local.js"></script>
+  <style>
+    input, textarea, select {
+      color-scheme: light;
+      background-color: #fff;
+      color: #1e293b;
+    }
+    @media (max-width: 639px) {
+      html { scroll-padding-top: 76px; }
+      header, header > div.flex { display: contents; }
+      header > div > div { background: #1e3a8a; color: white; padding: 8px 12px 0; }
+      header h1.text-lg { font-size: 15px; line-height: 1.25; }
+      header nav {
+        position: sticky; top: 0; z-index: 30; background: #1e3a8a;
+        display: grid !important; grid-template-columns: 1fr 1.4fr 1fr 1.2fr;
+        padding: 6px; gap: 4px !important;
+      }
+      header .tab-btn { padding: 4px 0; font-size: 12px; line-height: 18px; }
+      header .icone { display: block; font-size: 16px; }
+      body main.max-w-7xl { padding: 12px 10px; }
+      .vue-onglet > .bg-white { padding: 12px; }
+      main button, header .tab-btn { min-height: 44px; min-width: 44px; }
+      main .vue-onglet :is(input, select, textarea) { font-size: 16px; min-height: 44px; }
+      #grille-promos { gap: 10px; }
+      #grille-promos > div { padding: 12px; }
+      #liste-ing-brouillon > span { width: 100%; padding: 2px 6px; gap: 4px; }
+      #liste-ing-brouillon button, #contenu-liste button { max-width: 100%; overflow-wrap: anywhere; }
+      #contenu-liste h3 { position: sticky; top: 56px; z-index: 5; }
+      #contenu-liste li { gap: 4px; padding: 8px 0; }
+      #contenu-liste li > div:last-child { flex-wrap: wrap; }
+      #contenu-liste li > div:last-child button { margin-left: auto; }
+    }
+  </style>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen">
 
@@ -21,16 +53,16 @@
       </div>
       <nav class="flex flex-wrap gap-1.5 sm:gap-2">
         <button type="button" onclick="basculerOnglet('promos')" id="tab-promos" class="tab-btn px-3 py-2 rounded-lg text-sm font-medium bg-white text-blue-900 shadow">
-          🏷️ Promos
+          <span class="icone">🏷️</span> Promos
         </button>
         <button type="button" onclick="basculerOnglet('recettes')" id="tab-recettes" class="tab-btn px-3 py-2 rounded-lg text-sm font-medium bg-blue-800 text-white hover:bg-blue-700">
-          🍳 Recettes (<span id="badge-recettes">0</span>)
+          <span class="icone">🍳</span> Recettes (<span id="badge-recettes">0</span>)
         </button>
         <button type="button" onclick="basculerOnglet('planning')" id="tab-planning" class="tab-btn px-3 py-2 rounded-lg text-sm font-medium bg-blue-800 text-white hover:bg-blue-700">
-          📅 Planning
+          <span class="icone">📅</span> Planning
         </button>
         <button type="button" onclick="basculerOnglet('liste')" id="tab-liste" class="tab-btn px-3 py-2 rounded-lg text-sm font-medium bg-blue-800 text-white hover:bg-blue-700">
-          📝 Liste (<span id="badge-liste">0</span>)
+          <span class="icone">📝</span> Liste (<span id="badge-liste">0</span>)
         </button>
       </nav>
     </div>
@@ -52,7 +84,9 @@
           <option value="TOUS">Tous les rayons</option>
         </select>
       </div>
+      <p id="resultats-promos" role="status" class="mb-3 text-sm text-slate-500"></p>
       <div id="grille-promos" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"></div>
+      <button id="plus-promos" type="button" hidden onclick="afficherPlusPromos()" class="mx-auto mt-5 bg-blue-50 text-blue-700 rounded-lg px-4 py-2 text-sm font-semibold hover:bg-blue-100">Afficher plus</button>
     </section>
 
     <!-- ONGLET 2 : RECETTES & MATCHING PROMOS -->
@@ -95,7 +129,7 @@
               />
               <div id="suggestions-ing" class="hidden absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-lg shadow-lg z-20 max-h-56 overflow-y-auto divide-y divide-slate-100"></div>
             </div>
-            <button type="button" onclick="validerLigneIngredient()" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium shrink-0">
+            <button id="valider-ing" type="button" onclick="validerLigneIngredient()" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium shrink-0">
               + Ajouter
             </button>
           </div>
@@ -146,14 +180,20 @@
             <p class="text-sm text-slate-500">Regroupée par rayon pour optimiser le parcours à Auchy-les-Mines.</p>
           </div>
           <div class="flex gap-2">
-            <button type="button" onclick="copierListe()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm">
+            <button id="copier-liste" type="button" onclick="copierListe()" class="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm">
               📋 Copier pour Google Keep
             </button>
-            <button type="button" onclick="viderPromosManuelles()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 px-3 py-2 rounded-lg text-xs">
+            <button id="vider-promos" type="button" disabled onclick="viderPromosManuelles()" class="bg-slate-200 enabled:hover:bg-slate-300 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 px-3 py-2 rounded-lg text-xs">
               Vider promos ajoutées
             </button>
           </div>
         </div>
+        <p id="etat-copie" role="status" class="text-sm text-slate-700 empty:hidden mb-3"></p>
+        <div id="copie-manuelle" hidden class="mb-4">
+          <textarea id="texte-copie" readonly rows="6" aria-label="Liste à copier manuellement" class="w-full border border-slate-300 rounded-lg p-2 text-sm"></textarea>
+          <button type="button" onclick="selectionnerListe()" class="text-sm text-blue-800 font-medium">Tout sélectionner</button>
+        </div>
+        <p id="confirmation-promos" role="status" class="text-sm text-emerald-800 empty:hidden mb-3"></p>
         <div id="contenu-liste" class="space-y-6"></div>
       </div>
     </section>
@@ -184,16 +224,22 @@
     let ingredientsMasquesListe = new Set();
 
     let ingredientsBrouillon = [];
+    let ingredientEnEdition = null;
     let recetteEnCoursEditionId = null;
 
     function basculerMasquerItemListe(cle) {
-      if (ingredientsMasquesListe.has(cle)) ingredientsMasquesListe.delete(cle);
-      else ingredientsMasquesListe.add(cle);
+      for (const id of cle.split("|")) {
+        if (ingredientsMasquesListe.has(id)) ingredientsMasquesListe.delete(id);
+        else ingredientsMasquesListe.add(id);
+      }
       majBadgeListe();
       afficherListeCourses();
     }
 
     function basculerOnglet(onglet) {
+      const mobile = window.matchMedia("(max-width: 639px)").matches;
+      const precedent = document.querySelector(".vue-onglet:not(.hidden)");
+      if (mobile && precedent) precedent.dataset.position = window.scrollY;
       document.querySelectorAll(".vue-onglet").forEach(el => el.classList.add("hidden"));
       const cible = document.getElementById("vue-" + onglet);
       if (cible) cible.classList.remove("hidden");
@@ -209,6 +255,7 @@
       }
 
       if (onglet === "liste") afficherListeCourses();
+      if (mobile && cible) window.scrollTo(0, Number(cible.dataset.position || 0));
     }
 
     function voirPromo(libelleProduit) {
@@ -332,20 +379,47 @@
       });
     }
 
-    function filtrerPromos() {
-      const terme = document.getElementById("recherche").value.toLowerCase().trim();
-      const rayonChoisi = document.getElementById("filtre-rayon").value;
+    function cleRecherche(texte) {
+      return (texte || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/œ/g, "oe").replace(/['’\s-]+/g, " ").trim()
+        .replace(/(eau|au|eu)x\b/g, "$1").replace(/\b(?!mais\b|frais\b|pois\b|couscous\b)([a-z]{3,})s\b/g, "$1");
+    }
 
-      const filtrees = toutesLesPromos.filter(p => {
-        const matchRayon = rayonChoisi === "TOUS" || p.rayon === rayonChoisi;
-        const matchTexte = !terme ||
-          (p.libelle_brut && p.libelle_brut.toLowerCase().includes(terme)) ||
-          (p.mot_cle_matching && p.mot_cle_matching.toLowerCase().includes(terme));
-        return matchRayon && matchTexte;
-      });
+    function pertinence(cle, terme) {
+      if (cle === terme) return 0;
+      if (cle.startsWith(terme)) return 1;
+      if (cle.includes(" " + terme)) return 2;
+      return cle.includes(terme) ? 3 : 4;
+    }
+
+    const taillePage = 200;
+    let limitePromos = taillePage;
+    let dernierFiltre = "";
+    function afficherPlusPromos() {
+      limitePromos += taillePage;
+      filtrerPromos();
+    }
+
+    function filtrerPromos() {
+      const terme = cleRecherche(document.getElementById("recherche").value);
+      const rayonChoisi = document.getElementById("filtre-rayon").value;
+      const filtre = JSON.stringify([terme, rayonChoisi]);
+      if (filtre !== dernierFiltre) limitePromos = taillePage;
+      dernierFiltre = filtre;
+      const rangs = [[], [], [], []];
+      for (const p of toutesLesPromos) {
+        if (rayonChoisi !== "TOUS" && p.rayon !== rayonChoisi) continue;
+        const rang = terme ? Math.min(pertinence(cleRecherche(p.libelle_brut), terme),
+          pertinence(cleRecherche(p.mot_cle_matching), terme)) : 0;
+        if (rang < 4) rangs[rang].push(p);
+      }
+      const filtrees = rangs.flat();
 
       const grille = document.getElementById("grille-promos");
-      const aAfficher = filtrees.slice(0, 200);
+      const aAfficher = filtrees.slice(0, limitePromos);
+      document.getElementById("resultats-promos").textContent =
+        `${aAfficher.length} sur ${filtrees.length.toLocaleString("fr-FR")} promotion${filtrees.length === 1 ? "" : "s"}`;
+      document.getElementById("plus-promos").hidden = aAfficher.length >= filtrees.length;
       if (aAfficher.length === 0) {
         grille.innerHTML = `<p class="col-span-full text-center text-slate-500 py-10">Aucune promotion trouvée.</p>`;
         return;
@@ -392,32 +466,46 @@
     }
 
     function suggererIngredients() {
-      const saisie = document.getElementById("saisie-ing").value.toLowerCase().trim();
+      const texte = document.getElementById("saisie-ing").value.trim();
+      const saisie = cleRecherche(separerQuantite(texte)?.[2] || texte);
       const box = document.getElementById("suggestions-ing");
       if (saisie.length < 2) {
         box.classList.add("hidden");
         return;
       }
 
-      const matches = motsClesPromos.filter(mc => mc.includes(saisie)).slice(0, 8);
+      const historiques = recettes.flatMap(r => normaliserIngredientsRecette(r.ingredients).map(i => i.nom));
+      const candidats = new Map();
+      for (const nom of [...historiques, ...motsClesPromos]) {
+        const cle = cleRecherche(nom);
+        const rang = pertinence(cle, saisie);
+        if (rang < 4 && !candidats.has(cle)) candidats.set(cle, {nom, rang});
+      }
+      const matches = [...candidats.values()].sort((a,b) => a.rang - b.rang || a.nom.length - b.nom.length).slice(0, 8);
       if (matches.length === 0) {
         box.classList.add("hidden");
         return;
       }
 
-      box.innerHTML = matches.map(mc => {
-        const nbPromos = trouverPromosPourIngredient(mc).length;
-        return `
-          <button type="button" onclick="choisirSuggestion('${mc.replace(/'/g, "\\'")}')" class="w-full text-left px-3.5 py-2 text-xs hover:bg-blue-50 flex items-center justify-between">
-            <span class="font-medium text-slate-800">${mc}</span>
-            <span class="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full font-semibold">${nbPromos} promo(s)</span>
-          </button>
-        `;
-      }).join("");
+      box.replaceChildren(...matches.map(({nom}) => {
+        const nombre = trouverPromosPourIngredient(nom).length;
+        const bouton = document.createElement("button");
+        bouton.type = "button";
+        bouton.className = "w-full text-left px-3.5 py-2 text-xs hover:bg-blue-50 flex items-center justify-between gap-2";
+        bouton.onclick = () => choisirSuggestion(nom);
+        const badge = document.createElement("span");
+        badge.className = nombre ? "text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full font-semibold" : "text-slate-500";
+        badge.textContent = nombre ? nombre + (nombre > 1 ? " promos" : " promo") : "Hors promo";
+        bouton.append(nom, badge);
+        return bouton;
+      }));
       box.classList.remove("hidden");
     }
 
     function choisirSuggestion(motCle) {
+      const ligne = separerQuantite(document.getElementById("saisie-ing").value.trim());
+      const qte = document.getElementById("saisie-qte");
+      if (ligne && !qte.value.trim()) qte.value = ligne[1].trim();
       document.getElementById("saisie-ing").value = motCle;
       document.getElementById("suggestions-ing").classList.add("hidden");
       validerLigneIngredient();
@@ -430,7 +518,37 @@
         validerLigneIngredient();
       } else if (e.key === "Escape") {
         document.getElementById("suggestions-ing").classList.add("hidden");
+        if (ingredientEnEdition) terminerEditionIngredient();
       }
+    }
+
+    function separerQuantite(texte) {
+      return texte.match(
+          /^(\d+(?:[.,\/]\d+)?\s*(?:kilogrammes?|kilos?|grammes?|millilitres?|centilitres?|litres?|g|kg|mg|ml|cl|dl|l|c\.?\s*à\s*[sc]\.?|cuillères?\s+à\s+(?:soupe|café)|pincées?|gousses?|tranches?|boîtes?|sachets?|brins?|feuilles?|morceaux?|paquets?|pièces?)?)\s+(?:de\s+|d['’]|des\s+|du\s+)?(.+)$/i
+        );
+    }
+
+    function terminerEditionIngredient() {
+      ingredientEnEdition = null;
+      document.getElementById("valider-ing").textContent = "+ Ajouter";
+      document.getElementById("saisie-ing").value = "";
+      document.getElementById("saisie-qte").value = "";
+      document.getElementById("suggestions-ing").classList.add("hidden");
+    }
+
+    function modifierIngredient(index) {
+      const item = ingredientsBrouillon[index];
+      const champ = document.getElementById("saisie-ing");
+      const qte = document.getElementById("saisie-qte");
+      if (item === ingredientEnEdition) return terminerEditionIngredient();
+      if (champ.value.trim()) validerLigneIngredient();
+      else if (qte.value.trim() && !ingredientEnEdition) return champ.focus();
+      ingredientEnEdition = item;
+      champ.value = item.nom;
+      qte.value = item.quantite;
+      document.getElementById("valider-ing").textContent = "Modifier";
+      champ.focus();
+      champ.select();
     }
 
     function validerLigneIngredient() {
@@ -441,15 +559,19 @@
 
       if (!nom) return;
 
-      ingredientsBrouillon.push({ nom, quantite, promoIndex: 0 });
-      inputIng.value = "";
-      inputQte.value = "";
-      document.getElementById("suggestions-ing").classList.add("hidden");
+      const ligne = !quantite && separerQuantite(nom);
+      const nouveau = ligne ? {nom: ligne[2].trim(), quantite: ligne[1].trim()} : {nom, quantite};
+      if (ingredientEnEdition) {
+        if (ingredientEnEdition.nom !== nouveau.nom) ingredientEnEdition.promoIndex = 0;
+        Object.assign(ingredientEnEdition, nouveau);
+      } else ingredientsBrouillon.push({...nouveau, promoIndex: 0});
+      terminerEditionIngredient();
       inputIng.focus();
       afficherBrouillonIngredients();
     }
 
     function retirerIngredientBrouillon(index) {
+      if (ingredientsBrouillon[index] === ingredientEnEdition) terminerEditionIngredient();
       ingredientsBrouillon.splice(index, 1);
       afficherBrouillonIngredients();
     }
@@ -478,11 +600,13 @@
         return `
           <span class="inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border ${enPromo ? 'bg-emerald-50 text-emerald-900 border-emerald-300' : 'bg-white text-slate-700 border-slate-300'} shadow-sm">
             ${enPromo ? '🏷️' : '•'}
-            ${item.quantite ? `<strong class="text-slate-900">${item.quantite}</strong>` : ''}
-            <span>${item.nom}</span>
+            <button type="button" onclick="modifierIngredient(${idx})" title="Modifier cet ingrédient" class="text-left hover:underline">
+              ${item.quantite ? `<strong class="text-slate-900">${item.quantite}</strong>` : ''}
+              <span>${item.nom}</span> ✎
+            </button>
             ${enPromo ? `
               <button type="button" onclick="voirPromo('${libelleEchappe}')" title="Voir ce produit dans le catalogue" class="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-0.5 rounded-full text-[11px] transition">
-                <span>${topPromo.type_remise}</span>
+                <span>${topPromo.type_remise}${remiseConditionnelle(topPromo) ? " · sous condition" : ""}</span>
                 <span class="opacity-95">• ${topPromo.libelle_brut} (${topPromo.prix_promo}) ↗</span>
               </button>
               <button type="button" onclick="changerPromoBrouillon(${idx}, ${promos.length})" title="Changer de promo ou ignorer" class="bg-emerald-200 hover:bg-emerald-300 text-emerald-900 px-2 py-0.5 rounded-full text-[11px] font-bold">
@@ -509,12 +633,12 @@
 
       // 1. Si tout est collé sur une seule ligne (ex: barre d'adresse), insère un saut de ligne avant chaque quantité chiffrée ou ingrédient courant
       if (!texte.includes("\n")) {
-        texte = texte.replace(/\s+(?=\d+(?:[.,\/]\d+)?\s*(?:g|kg|mg|ml|cl|dl|l|c\.?\s*à\s*[sc]|cuillères?|pincées?|gousses?|tranches?|boîtes?|sachets?|brins?|feuilles?|morceaux?|paquets?)?\b)/gi, "\n");
-        texte = texte.replace(/\s+(?=(?:oignons?|échalotes?|ail|persil|ciboulette|coriandre|basilic|thym|laurier|romarin|sel|poivre|huile|beurre|eau|farine|sucre|bouquet garni)\b)/gi, "\n");
+        texte = texte.replace(/\s+(?=\d+(?:[.,\/]\d+)?\s*(?:kilogrammes?|kilos?|grammes?|millilitres?|centilitres?|litres?|g|kg|mg|ml|cl|dl|l|c\.?\s*à\s*[sc]|cuillères?|pincées?|gousses?|tranches?|boîtes?|sachets?|brins?|feuilles?|morceaux?|paquets?)?\b)/gi, "\n");
+        if (!/\d/.test(texte)) texte = texte.replace(/\s+(?=(?:oignons?|échalotes?|ail|persil|ciboulette|coriandre|basilic|thym|laurier|romarin|sel|poivre|huile|beurre|eau|farine|sucre|bouquet garni)\b)/gi, "\n");
       }
 
       const lignes = texte.split(/\r?\n/).map(l => l.replace(/^[-*•·]\s*/, "").trim()).filter(Boolean);
-      const regexQteSeule = /^(\d+(?:[.,\/]\d+)?\s*(?:g|kg|mg|ml|cl|dl|l|c\.?\s*à\s*[sc]\.?|cuillères?\s+à\s+(?:soupe|café)|pincées?|gousses?|tranches?|boîtes?|sachets?|brins?|feuilles?|morceaux?|paquets?|pièces?)?)$/i;
+      const regexQteSeule = /^(\d+(?:[.,\/]\d+)?\s*(?:kilogrammes?|kilos?|grammes?|millilitres?|centilitres?|litres?|g|kg|mg|ml|cl|dl|l|c\.?\s*à\s*[sc]\.?|cuillères?\s+à\s+(?:soupe|café)|pincées?|gousses?|tranches?|boîtes?|sachets?|brins?|feuilles?|morceaux?|paquets?|pièces?)?)$/i;
       const nettoyerPrefixe = s => s.replace(/^(?:de\s+|d'|des\s+|du\s+)/i, "").trim().toLowerCase();
 
       for (let i = 0; i < lignes.length; i++) {
@@ -556,9 +680,7 @@
         }
 
         // Motif classique sur 1 ligne : "100 g de lardons fumés" ou "oignon blanc"
-        const match = courante.match(
-          /^(\d+(?:[.,\/]\d+)?\s*(?:g|kg|mg|ml|cl|dl|l|c\.?\s*à\s*[sc]\.?|cuillères?\s+à\s+(?:soupe|café)|pincées?|gousses?|tranches?|boîtes?|sachets?|brins?|feuilles?|morceaux?|paquets?|pièces?)?)\s+(?:de\s+|d'|des\s+|du\s+)?(.+)$/i
-        );
+        const match = separerQuantite(courante);
 
         if (match) {
           ingredientsBrouillon.push({
@@ -584,6 +706,8 @@
       const rec = recettes.find(r => r.id === id);
       if (!rec) return;
       recetteEnCoursEditionId = id;
+      terminerEditionIngredient();
+      document.getElementById("texte-import-masse").value = "";
       document.getElementById("titre-form-recette").textContent = `✏️ Modifier la recette : ${rec.nom}`;
       document.getElementById("recette-nom").value = rec.nom;
       ingredientsBrouillon = normaliserIngredientsRecette(rec.ingredients);
@@ -594,6 +718,8 @@
 
     function reinitialiserFormRecette() {
       recetteEnCoursEditionId = null;
+      terminerEditionIngredient();
+      document.getElementById("texte-import-masse").value = "";
       document.getElementById("titre-form-recette").textContent = "➕ Créer une recette";
       document.getElementById("recette-nom").value = "";
       document.getElementById("saisie-ing").value = "";
@@ -604,6 +730,8 @@
     }
 
     async function enregistrerRecette() {
+      if (!document.getElementById("zone-import-rapide").classList.contains("hidden")
+          && document.getElementById("texte-import-masse").value.trim()) importerBlocIngredients();
       if (document.getElementById("saisie-ing").value.trim()) {
         validerLigneIngredient();
       }
@@ -685,7 +813,7 @@
                     <div class="flex items-center justify-between gap-2">
                       <span>• ${d.quantite ? `<strong>${d.quantite}</strong> ` : ''}${d.nom}</span>
                       ${topPromo
-                        ? `<span class="text-[10px] font-bold bg-emerald-600 text-white px-1.5 py-0.5 rounded shrink-0">${topPromo.type_remise} (${topPromo.prix_promo})</span>`
+                        ? `<span class="text-[10px] font-bold bg-emerald-600 text-white px-1.5 py-0.5 rounded shrink-0">${topPromo.type_remise}${remiseConditionnelle(topPromo) ? " · sous condition" : ""} (${topPromo.prix_promo})</span>`
                         : '<span class="text-slate-400">standard</span>'}
                     </div>
                     ${topPromo ? `
@@ -759,8 +887,33 @@
       majBadgeListe();
     }
 
+    function mesureListe(texte) {
+      const match = texte.match(/^(\d+(?:[.,/]\d+)?)\s*(kg|g|mg|l|dl|cl|ml|pièces?|kilos?|kilogrammes?|grammes?|litres?|centilitres?|millilitres?)?$/i);
+      if (!match) return null;
+      const [n, d = 1] = match[1].replace(",", ".").split("/").map(Number);
+      if (!d) return null;
+      const unite = (match[2] || "").toLowerCase().replace(/s$/, "");
+      const facteur = {kg:1000, kilo:1000, kilogramme:1000, mg:0.001, l:1000, litre:1000,
+        dl:100, cl:10, centilitre:10}[unite] || 1;
+      const base = !unite || unite === "pièce" ? "" : /(?:l|litre)$/.test(unite) ? "ml" : "g";
+      return {base, valeur: n / d * facteur};
+    }
+
+    function formatQuantite(total, base) {
+      if (base && total >= 1000) {
+        total /= 1000;
+        base = base === "g" ? "kg" : "l";
+      }
+      return total.toLocaleString("fr-FR", {maximumFractionDigits: 9, useGrouping: false}) + (base ? " " + base : "");
+    }
+
+    function remiseConditionnelle(promo) {
+      return /(?:[2-9]\d*|1\d+)\s*(?:ème|eme|e\b|achetés?|=)|prenez en\s+[2-9]/i.test(promo.type_remise);
+    }
+
     function construireItemsListe(inclureMasques = false) {
       const items = [];
+      const groupes = new Map();
 
       Object.entries(planning).forEach(([creneau, recetteId]) => {
         const rec = recettes.find(r => r.id === recetteId);
@@ -772,21 +925,33 @@
           if (estMasque && !inclureMasques) return;
 
           const { promo: meilleure } = obtenirPromoSelectionnee(ing);
-          const labelQte = ing.quantite ? ` (${ing.quantite})` : "";
+          const mesure = mesureListe(ing.quantite);
+          const nom = ing.nom.replace(/\s+/g, " ").replace(/^(carotte|oignon|lentille|saucisse|tomate|oeuf|œuf|courgette|poivron|citron)s$/, "$1");
+          const key = mesure ? JSON.stringify([nom, mesure.base, meilleure?.id, meilleure?.libelle_brut, estMasque]) : cle;
+          if (!groupes.has(key)) groupes.set(key, {ing, meilleure, estMasque, cles: [], plats: new Set(), total: 0, base: mesure?.base});
+          const groupe = groupes.get(key);
+          groupe.cles.push(cle);
+          groupe.plats.add(rec.nom);
+          groupe.total += mesure?.valeur || 0;
+        });
+      });
+
+      for (const {ing, meilleure, estMasque, cles, plats, total, base} of groupes.values()) {
+          const qte = cles.length === 1 && !(base && total >= 1000) ? ing.quantite : formatQuantite(total, base);
+          const labelQte = qte ? ` (${qte})` : "";
           items.push({
-            cle,
+            cle: cles.join("|"),
             estMasque,
             rayon: meilleure ? (meilleure.rayon || "Épicerie") : "À acheter (hors promo)",
             texte: meilleure
               ? `${ing.nom.toUpperCase()}${labelQte} → ${meilleure.libelle_brut}`
-              : `${ing.nom}${labelQte} — ${rec.nom}`,
+              : `${ing.nom}${labelQte} — ${[...plats].join(", ")}`,
             libellePromo: meilleure ? meilleure.libelle_brut : null,
-            badge: meilleure ? meilleure.type_remise : null,
+            badge: meilleure ? meilleure.type_remise + (remiseConditionnelle(meilleure) ? " · sous condition" : "") : null,
             prix: meilleure ? meilleure.prix_promo : "",
             source: "planning"
           });
-        });
-      });
+      }
 
       promosManuelles.forEach(p => {
         items.push({
@@ -804,6 +969,8 @@
     }
 
     function majBadgeListe() {
+      document.getElementById("vider-promos").disabled = promosManuelles.length === 0;
+      if (promosManuelles.length) document.getElementById("confirmation-promos").textContent = "";
       document.getElementById("badge-liste").textContent = construireItemsListe(false).length;
     }
 
@@ -811,6 +978,8 @@
       const conteneur = document.getElementById("contenu-liste");
       const tousItems = construireItemsListe(true);
       const actifs = tousItems.filter(it => !it.estMasque);
+      reinitialiserCopie();
+      document.getElementById("copier-liste").disabled = !actifs.length;
       const masques = tousItems.filter(it => it.estMasque);
 
       if (tousItems.length === 0) {
@@ -871,28 +1040,66 @@
       conteneur.innerHTML = html;
     }
 
-    function copierListe() {
+    let tentativeCopie = 0;
+    let delaiCopie;
+    function reinitialiserCopie() {
+      tentativeCopie++;
+      clearTimeout(delaiCopie);
+      document.getElementById("etat-copie").textContent = "";
+      document.getElementById("copie-manuelle").hidden = true;
+      document.getElementById("texte-copie").value = "";
+    }
+
+    function selectionnerListe() {
+      const champ = document.getElementById("texte-copie");
+      champ.focus();
+      champ.select();
+    }
+
+    async function copierListe() {
       const items = construireItemsListe(false);
       if (items.length === 0) return;
       const parRayon = {};
       items.forEach(it => {
         if (!parRayon[it.rayon]) parRayon[it.rayon] = [];
-        const details = [it.prix, it.badge].filter(Boolean).join(" | ");
-        parRayon[it.rayon].push(`- [ ] ${it.texte}${details ? ` (${details})` : ''}`);
+        const details = [it.prix, it.badge].filter(Boolean).join(" · ");
+        parRayon[it.rayon].push(`- [ ] ${it.texte}${details ? ` — ${details}` : ''}`);
       });
 
       const texte = "🛒 COURSES CARREFOUR AUCHY-LES-MINES\n\n" +
-        Object.entries(parRayon).map(([r, lignes]) => `== ${r.toUpperCase()} ==\n${lignes.join("\n")}`).join("\n\n");
+        Object.entries(parRayon).map(([r, lignes]) => `${r.toUpperCase()} (${lignes.length})\n${lignes.join("\n")}`).join("\n\n");
 
-      navigator.clipboard.writeText(texte);
-      alert("Liste copiée ! Tu peux la coller dans Google Keep.");
+      reinitialiserCopie();
+      const tentative = tentativeCopie;
+      const etat = document.getElementById("etat-copie");
+      etat.textContent = "Copie en cours…";
+      try {
+        await navigator.clipboard.writeText(texte);
+        if (tentative !== tentativeCopie) return;
+        etat.textContent = "Liste copiée ! Tu peux la coller dans Google Keep.";
+        delaiCopie = setTimeout(reinitialiserCopie, 3500);
+      } catch {
+        if (tentative !== tentativeCopie) return;
+        etat.textContent = "Copie automatique indisponible. Copie le texte sélectionné, puis colle-le dans Google Keep.";
+        document.getElementById("texte-copie").value = texte;
+        document.getElementById("copie-manuelle").hidden = false;
+        selectionnerListe();
+      }
     }
 
+    let minuterieConfirmation;
     function viderPromosManuelles() {
+      const nombre = promosManuelles.length;
+      if (!nombre) return;
       promosManuelles = [];
       localStorage.setItem("carrefour_liste", "[]");
       majBadgeListe();
+      filtrerPromos();
       afficherListeCourses();
+      const message = document.getElementById("confirmation-promos");
+      message.textContent = nombre === 1 ? "1 promo retirée de la liste." : nombre + " promos retirées de la liste.";
+      clearTimeout(minuterieConfirmation);
+      minuterieConfirmation = setTimeout(() => { message.textContent = ""; }, 3000);
     }
 
     document.addEventListener("click", (e) => {
