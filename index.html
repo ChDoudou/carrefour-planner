@@ -247,6 +247,23 @@
           <button type="button" onclick="selectionnerListe()" class="text-sm text-blue-800 font-medium">Tout sélectionner</button>
         </div>
         <p id="confirmation-promos" role="status" class="text-sm text-emerald-800 empty:hidden mb-3"></p>
+        <div class="mb-4 rounded-xl border border-slate-200 bg-white p-3">
+          <label for="article-libre" class="block mb-2 font-semibold text-sm text-slate-800">Ajouter un article libre</label>
+          <form id="ajout-libre" class="flex gap-2">
+            <input id="article-libre" aria-label="Article libre" placeholder="Ex. : pain, 2 savons…" maxlength="160" required class="min-w-0 flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            <button class="rounded-lg bg-blue-700 px-3 py-2 text-white text-sm font-medium">+ Ajouter</button>
+          </form>
+          <details id="placard">
+            <summary class="cursor-pointer text-sm font-semibold text-blue-800 py-3">Mon placard permanent (<span id="nombre-placard">0</span>)</summary>
+            <p class="text-xs text-slate-600 mb-3">Les ingrédients du placard sont exclus des courses des repas. Les articles libres et les promotions ajoutées à la main restent sur la liste. Le placard et les articles libres sont enregistrés sur ce navigateur.</p>
+            <form id="ajout-placard" class="flex gap-2">
+              <input id="nom-placard" aria-label="Ingrédient du placard" placeholder="Ex. : huile d’olive" maxlength="160" required class="min-w-0 flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm">
+              <button class="rounded-lg bg-blue-50 px-3 py-2 text-blue-800 text-sm font-medium">Au placard</button>
+            </form>
+            <ul id="produits-placard" class="divide-y divide-slate-100 mt-2"></ul>
+          </details>
+          <p id="etat-articles" role="status" class="text-sm break-words text-slate-700 empty:hidden"></p>
+        </div>
         <div id="contenu-liste" class="space-y-6"></div>
       </div>
     </section>
@@ -276,6 +293,89 @@
     let planning = {};
     let promosManuelles = JSON.parse(localStorage.getItem("carrefour_liste") || "[]");
     let ingredientsMasquesListe = new Set();
+    const stockageArticles = "carrefour_articles";
+    const etatArticles = document.getElementById("etat-articles");
+    let articles = { libres: [], placard: [] };
+    try {
+      const donnees = JSON.parse(localStorage.getItem(stockageArticles));
+      if (donnees && ["libres", "placard"].every(k => Array.isArray(donnees[k]) &&
+          donnees[k].every(nom => typeof nom === "string" && nom.trim()))) articles = donnees;
+    } catch {
+      etatArticles.textContent = "Impossible de lire les articles enregistrés sur ce navigateur.";
+    }
+
+    let delaiArticles;
+    function messageArticles(message) {
+      clearTimeout(delaiArticles);
+      etatArticles.textContent = message;
+      delaiArticles = setTimeout(() => { etatArticles.textContent = ""; }, 4000);
+    }
+
+    function enregistrerArticles(suivants, message) {
+      try {
+        localStorage.setItem(stockageArticles, JSON.stringify(suivants));
+      } catch {
+        etatArticles.textContent = "Modification non enregistrée. Vérifie le stockage de ce navigateur.";
+        return false;
+      }
+      articles = suivants;
+      majBadgeListe();
+      afficherListeCourses();
+      messageArticles(message);
+      return true;
+    }
+
+    function ajouterArticle(nom, destination) {
+      const libre = destination === "libres";
+      if (articles[destination].some(n => libre
+          ? n.toLowerCase() === nom.toLowerCase() : cleRecherche(n) === cleRecherche(nom))) {
+        messageArticles(libre ? "Déjà dans les articles libres." : "Déjà dans le placard.");
+        return false;
+      }
+      return enregistrerArticles({ ...articles, [destination]: [...articles[destination], nom] },
+        libre ? nom + " ajouté à la liste." : nom + " ajouté au placard permanent.");
+    }
+
+    function lierAjout(id, destination) {
+      const champ = document.getElementById(id);
+      champ.form.addEventListener("submit", event => {
+        event.preventDefault();
+        const nom = champ.value.trim().replace(/\s+/g, " ");
+        if (nom && ajouterArticle(nom, destination)) champ.value = "";
+      });
+    }
+    lierAjout("article-libre", "libres");
+    lierAjout("nom-placard", "placard");
+
+    function sortirDuPlacard(nom, racheter) {
+      const cle = cleRecherche(nom);
+      const placard = articles.placard.filter(n => n !== nom);
+      const libres = [...articles.libres];
+      if (racheter) {
+        const prevu = construireItemsListe(false, placard).some(it =>
+          it.ingredient && cleRecherche(it.ingredient) === cle);
+        if (!prevu && !libres.some(n => cleRecherche(n) === cle)) libres.push(nom);
+      }
+      enregistrerArticles({ placard, libres }, nom + (racheter ? " remis sur la liste." : " retiré du placard."));
+    }
+
+    function afficherPlacard() {
+      document.getElementById("nombre-placard").textContent = articles.placard.length;
+      const liste = document.getElementById("produits-placard");
+      liste.replaceChildren();
+      for (const nom of articles.placard) {
+        const ligne = document.createElement("li");
+        ligne.className = "flex flex-wrap items-center gap-2 py-1 text-sm";
+        ligne.innerHTML = `<span class="min-w-0 flex-1 break-words"></span>
+          <button class="rounded-lg bg-emerald-50 text-emerald-800 px-2 py-2 font-medium">À racheter</button>
+          <button class="text-slate-600 px-2 py-2">Retirer</button>`;
+        ligne.firstElementChild.textContent = nom;
+        const [acheter, retirer] = ligne.querySelectorAll("button");
+        acheter.onclick = () => sortirDuPlacard(nom, true);
+        retirer.onclick = () => sortirDuPlacard(nom, false);
+        liste.append(ligne);
+      }
+    }
 
     let ingredientsBrouillon = [];
     let ingredientEnEdition = null;
@@ -1081,7 +1181,8 @@
       return /(?:[2-9]\d*|1\d+)\s*(?:ème|eme|e\b|achetés?|=)|prenez en\s+[2-9]/i.test(promo.type_remise);
     }
 
-    function construireItemsListe(inclureMasques = false) {
+    function construireItemsListe(inclureMasques = false, placard = articles.placard) {
+      const enStock = new Set(placard.map(cleRecherche));
       const items = [];
       const groupes = new Map();
 
@@ -1090,6 +1191,7 @@
         if (!rec) return;
         const ings = normaliserIngredientsRecette(rec.ingredients);
         ings.forEach((ing, idxIng) => {
+          if (enStock.has(cleRecherche(ing.nom))) return;
           const cle = `${creneau}__${recetteId}__${idxIng}`;
           const estMasque = ingredientsMasquesListe.has(cle);
           if (estMasque && !inclureMasques) return;
@@ -1137,6 +1239,9 @@
         });
       });
 
+      articles.libres.forEach((nom, index) => {
+        items.push({ source: "libre", rayon: "Articles libres", texte: nom, index });
+      });
       return items;
     }
 
@@ -1148,6 +1253,7 @@
     }
 
     function afficherListeCourses() {
+      afficherPlacard();
       const conteneur = document.getElementById("contenu-liste");
       const tousItems = construireItemsListe(true);
       const actifs = tousItems.filter(it => !it.estMasque);
@@ -1156,12 +1262,13 @@
       const masques = tousItems.filter(it => it.estMasque);
 
       if (tousItems.length === 0) {
-        conteneur.innerHTML = `<p class="text-slate-500 text-center py-8">Planifie un repas ou ajoute des promotions depuis le catalogue pour générer ta liste.</p>`;
+        conteneur.innerHTML = `<p class="text-slate-500 text-center py-8">Rien à acheter. Ajoute un article, une promotion ou un repas.</p>`;
         return;
       }
 
       const parRayon = {};
-      actifs.forEach(it => {
+      actifs.forEach((it, index) => {
+        it.position = index;
         if (!parRayon[it.rayon]) parRayon[it.rayon] = [];
         parRayon[it.rayon].push(it);
       });
@@ -1175,6 +1282,11 @@
           </h3>
           <ul class="divide-y divide-slate-100">
             ${liste.map(it => {
+              if (it.source === "libre") return `
+                <li class="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div class="min-w-0 flex-1 font-medium text-sm break-words" data-libre="${it.index}"></div>
+                  <div><button data-retirer="${it.index}" class="rounded-lg bg-red-50 text-red-700 px-3 py-2 text-xs font-semibold">Retirer</button></div>
+                </li>`;
               const libelleRecherche = (it.libellePromo || it.texte).replace(/'/g, "\\'");
               return `
                 <li class="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -1185,11 +1297,12 @@
                     }
                     ${it.badge ? `<span class="ml-2 text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded inline-block">${it.badge}</span>` : ''}
                   </div>
-                  <div class="flex items-center justify-between gap-2 shrink-0">
+                  <div class="flex items-center justify-between gap-2 shrink-0 sm:flex-wrap sm:max-w-[55%]">
                     ${it.prix ? `<span class="font-bold text-sm text-slate-700">${it.prix}</span>` : ''}
                     ${it.source === 'manuel'
                       ? `<button type="button" onclick="basculerPromoById('${it.id}')" class="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 text-xs font-semibold">Retirer</button>`
-                      : `<button type="button" onclick="basculerMasquerItemListe('${it.cle}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-red-50 hover:text-red-600 text-xs font-semibold">Déjà en stock ×</button>`
+                      : `<button type="button" onclick="basculerMasquerItemListe('${it.cle}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-red-50 hover:text-red-600 text-xs font-semibold">Déjà en stock ×</button>
+                         <button type="button" data-placard="${it.position}" class="px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-800 text-xs font-semibold">Au placard</button>`
                     }
                   </div>
                 </li>
@@ -1202,7 +1315,7 @@
       if (masques.length > 0) {
         html += `
           <div class="pt-4 border-t border-slate-200">
-            <p class="text-xs font-semibold text-slate-400 mb-2">Déjà dans le placard (${masques.length}) — cliquer pour remettre dans la liste :</p>
+            <p class="text-xs font-semibold text-slate-500 mb-2">En stock pour cette session (${masques.length}) — cliquer pour remettre dans la liste :</p>
             <div class="flex flex-wrap gap-2">
               ${masques.map(it => `
                 <button type="button" onclick="basculerMasquerItemListe('${it.cle}')" class="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-500 line-through hover:bg-slate-200">
@@ -1215,6 +1328,18 @@
       }
 
       conteneur.innerHTML = html;
+      conteneur.querySelectorAll("[data-placard]").forEach(bouton => {
+        bouton.onclick = () => ajouterArticle(actifs[bouton.dataset.placard].ingredient, "placard");
+      });
+      conteneur.querySelectorAll("[data-libre]").forEach(champ => {
+        champ.textContent = articles.libres[champ.dataset.libre];
+      });
+      conteneur.querySelectorAll("[data-retirer]").forEach(bouton => {
+        bouton.onclick = () => {
+          const libres = articles.libres.filter((_, i) => i !== Number(bouton.dataset.retirer));
+          enregistrerArticles({ ...articles, libres }, "Article retiré de la liste.");
+        };
+      });
     }
 
     let tentativeCopie = 0;
@@ -1234,6 +1359,7 @@
     }
 
     function ligneKeep(item) {
+      if (item.source === "libre") return item.texte;
       const qte = (item.quantite || "").trim().replace(/(\d)(kg|mg|g|ml|cl|dl|l)\b/i, "$1 $2");
       const promo = item.libellePromo;
       let nom = (promo || item.ingredient || item.texte).replace(/\s+/g, " ").trim();
