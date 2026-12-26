@@ -941,6 +941,8 @@
           const labelQte = qte ? ` (${qte})` : "";
           items.push({
             cle: cles.join("|"),
+            ingredient: ing.nom,
+            quantite: qte,
             estMasque,
             rayon: meilleure ? (meilleure.rayon || "Épicerie") : "À acheter (hors promo)",
             texte: meilleure
@@ -1056,18 +1058,36 @@
       champ.select();
     }
 
+    function ligneKeep(item) {
+      const qte = (item.quantite || "").trim().replace(/(\d)(kg|mg|g|ml|cl|dl|l)\b/i, "$1 $2");
+      const promo = item.libellePromo;
+      let nom = (promo || item.ingredient || item.texte).replace(/\s+/g, " ").trim();
+      if (promo) {
+        // Le conditionnement ne remplace pas la quantité demandée par la recette.
+        if (qte) nom = nom.replace(/\s+—\s+\d.*$/, "");
+        nom = nom.replace(/\s+(?:IGP|AOP|agroécologie)\b/gu, "")
+          .replace(/(\p{Ll})\s+(\p{Lu}[\p{Lu}\d'’& -]+)(?= — |$)/u, "$1 — $2")
+          .replace(/\b(Vertes?|Rouges?|Blancs?|Blanches?|Noirs?|Noires?)\b(?= — |$)/g, mot => mot.toLowerCase());
+        if (/^\p{Lu}\p{Ll}/u.test(nom)) nom = nom[0].toLowerCase() + nom.slice(1);
+      }
+      if (qte === "1") nom = nom.replace(/^(oignon|carotte|saucisse|tomate|courgette|poivron|citron)s\b/i, "$1");
+      if (/^\d+$/.test(qte) && Number(qte) > 1)
+        nom = nom.replace(/^(oignon|carotte|saucisse|tomate|courgette|poivron|citron)\b/i, "$1s");
+      if (/\d\s+(kg|mg|g|ml|cl|dl|l)$/i.test(qte) && !/^(de |d['’])/i.test(nom))
+        nom = (/^[aeiouyàâéèêëîïôùûœ]/i.test(nom) ? "d’" : "de ") + nom;
+      return [qte, nom, promo && "🏷️"].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+    }
+
     async function copierListe() {
       const items = construireItemsListe(false);
       if (items.length === 0) return;
       const parRayon = {};
       items.forEach(it => {
         if (!parRayon[it.rayon]) parRayon[it.rayon] = [];
-        const details = [it.prix, it.badge].filter(Boolean).join(" · ");
-        parRayon[it.rayon].push(`- [ ] ${it.texte}${details ? ` — ${details}` : ''}`);
+        parRayon[it.rayon].push(ligneKeep(it));
       });
 
-      const texte = "🛒 COURSES CARREFOUR AUCHY-LES-MINES\n\n" +
-        Object.entries(parRayon).map(([r, lignes]) => `${r.toUpperCase()} (${lignes.length})\n${lignes.join("\n")}`).join("\n\n");
+      const texte = Object.values(parRayon).flat().join("\n");
 
       reinitialiserCopie();
       const tentative = tentativeCopie;
