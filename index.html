@@ -120,6 +120,7 @@
         </h1>
         <p id="compteur-promos" class="text-blue-200 text-xs sm:text-sm">Chargement...</p>
         <div id="entete-mobile" class="mobile-seul"><span id="titre-mobile">Promotions</span><span id="resume-mobile">Remises immédiates</span></div>
+        <button type="button" class="text-xs text-blue-100 py-2" id="synchro" onclick="synchroniser()" title="Actualiser les données familiales">Synchronisation…</button>
         <button id="deconnexion" type="button" onclick="deconnexion()">Déconnexion</button>
       </div>
       <nav class="flex flex-wrap gap-1.5 sm:gap-2">
@@ -266,7 +267,7 @@
             <label><input id="restes-midi" type="checkbox" checked>Restes le midi en semaine</label>
             <label><input id="restes-lundi" type="checkbox" checked>Inclure le lundi midi</label>
             <label><input id="repeter-plats" type="checkbox">Répéter des plats si les recettes manquent</label>
-            <p class="text-xs text-slate-600 mb-3">Les réglages s’appliquent à la prochaine génération. Les cadenas, les réglages et « Restes » restent sur ce navigateur. Les recettes planifiées sont partagées.</p>
+            <p class="text-xs text-slate-600 mb-3">Les réglages s’appliquent à la prochaine génération. Le planning, les cadenas et les réglages sont partagés en famille.</p>
           </div>
           <button type="button" id="generer-semaine" class="w-full rounded-lg bg-blue-700 text-white font-semibold px-3 py-2.5 disabled:opacity-50" onclick="genererSemaine()" disabled>✨ Générer ma semaine</button>
           <p class="mt-2 text-xs text-slate-600">Les cadenas protègent tes choix. Les restes n’ajoutent rien aux courses.</p>
@@ -309,7 +310,7 @@
           </form>
           <details id="placard">
             <summary class="cursor-pointer text-sm font-semibold text-blue-800 py-3">Mon placard permanent (<span id="nombre-placard">0</span>)</summary>
-            <p class="text-xs text-slate-600 mb-3">Les ingrédients du placard sont exclus des courses des repas. Les articles libres et les promotions ajoutées à la main restent sur la liste. Le placard et les articles libres sont enregistrés sur ce navigateur.</p>
+            <p class="text-xs text-slate-600 mb-3">Les ingrédients du placard sont exclus des courses des repas. Les articles libres et les promotions ajoutées à la main restent sur la liste. Le placard et les articles libres sont partagés en famille.</p>
             <form id="ajout-placard" class="flex gap-2">
               <input id="nom-placard" aria-label="Ingrédient du placard" placeholder="Ex. : huile d’olive" maxlength="160" required class="min-w-0 flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm">
               <button class="rounded-lg bg-blue-50 px-3 py-2 text-blue-800 text-sm font-medium">Au placard</button>
@@ -379,6 +380,7 @@
         return false;
       }
       articles = suivants;
+      signalerModification();
       majBadgeListe();
       afficherListeCourses();
       messageArticles(message);
@@ -724,6 +726,7 @@
       if (idx >= 0) promosManuelles.splice(idx, 1);
       else promosManuelles.push(promo);
       localStorage.setItem("carrefour_liste", JSON.stringify(promosManuelles));
+      signalerModification();
       majBadgeListe();
       filtrerPromos();
       if (!document.getElementById("vue-liste").classList.contains("hidden")) {
@@ -985,7 +988,7 @@
         afficherSource(document.getElementById("source-brouillon"), sourceImport);
         document.getElementById("annuler-import").hidden = false;
         etatImport.textContent = lignes.length + (lignes.length === 1 ? " ingrédient importé." : " ingrédients importés.") +
-          " Le lien et les durées restent sur ce navigateur.";
+          " Le lien et les durées seront partagés en famille.";
       } catch {
         if (demandeImport === requete) etatImport.textContent = "Import indisponible. Réessaie ou colle les ingrédients manuellement.";
       } finally {
@@ -1137,11 +1140,13 @@
         if (error) return alert("Erreur : " + error.message);
         recettes.unshift(data[0]);
         if (sourceImport) {
+          sources.set(data[0].id, sourceImport);
           try { localStorage.setItem("carrefour_source_" + data[0].id, JSON.stringify(sourceImport)); }
           catch { alert("Recette enregistrée. Ce navigateur n’a pas pu conserver le lien et les durées."); }
         }
       }
 
+      signalerModification();
       document.getElementById("badge-recettes").textContent = recettes.length;
       reinitialiserFormRecette();
       document.getElementById("recherche-recettes").value = "";
@@ -1152,7 +1157,9 @@
 
     async function supprimerRecette(id) {
       if (!confirm("Supprimer cette recette ?")) return;
-      await db.from("recettes").delete().eq("id", id);
+      const {error} = await db.from("recettes").delete().eq("id", id);
+      if (error) return alert("Suppression impossible. Réessaie.");
+      sources.delete(id);
       recettes = recettes.filter(r => r.id !== id);
       localStorage.removeItem("carrefour_source_" + id);
       Object.keys(planning).forEach(k => {
@@ -1231,7 +1238,7 @@
         </div>
       `).join("");
       grille.querySelectorAll(".source-recette").forEach((zone, i) => {
-        try { afficherSource(zone, JSON.parse(localStorage.getItem("carrefour_source_" + enrichies[i].id))); }
+        try { afficherSource(zone, reference ? sources.get(enrichies[i].id) : JSON.parse(localStorage.getItem("carrefour_source_" + enrichies[i].id))); }
         catch { /* La recette reste disponible sans ses métadonnées locales. */ }
       });
       filtrerRecettes();
@@ -1256,12 +1263,13 @@
       document.getElementById("restes-lundi").disabled = !document.getElementById("restes-midi").checked;
     }
 
-    function sauverOptionsPlanning() {
+    function sauverOptionsPlanning(partager = true) {
       if (!planningDisponible) return;
       const options = {};
       for (const champ of reglages.querySelectorAll("input")) options[champ.id] = champ.checked;
       try {
         localStorage.setItem(clePlanning, JSON.stringify({ options, repas:planning, verrous:[...verrous] }));
+        if (partager) signalerModification();
       } catch {
         etatPlanning.textContent = "Le navigateur ne peut pas conserver les restes, les cadenas et les réglages.";
       }
@@ -1614,7 +1622,7 @@
         return;
       }
 
-      const parRayon = {};
+      const parRayon = Object.create(null);
       actifs.forEach((it, index) => {
         it.position = index;
         if (!parRayon[it.rayon]) parRayon[it.rayon] = [];
@@ -1624,9 +1632,9 @@
       let html = Object.entries(parRayon).map(([rayon, liste]) => `
         <div>
           <h3 class="font-bold text-blue-900 bg-blue-50 px-3 py-1.5 rounded-lg mb-2">
-            <span class="hidden sm:inline">${rayon} (${liste.length})</span>
+            <span class="hidden sm:inline">${echapperTexte(rayon)} (${liste.length})</span>
             <button class="mobile-seul w-full text-left text-sm" aria-expanded="true"
-              onclick="const ferme=this.parentElement.classList.toggle('replie'); this.setAttribute('aria-expanded',!ferme); this.firstElementChild.textContent=ferme?'▸':'▾'"><span>▾</span> ${rayon} (${liste.length})</button>
+              onclick="const ferme=this.parentElement.classList.toggle('replie'); this.setAttribute('aria-expanded',!ferme); this.firstElementChild.textContent=ferme?'▸':'▾'"><span>▾</span> ${echapperTexte(rayon)} (${liste.length})</button>
           </h3>
           <ul class="divide-y divide-slate-100">
             ${liste.map(it => {
@@ -1635,20 +1643,19 @@
                   <div class="min-w-0 flex-1 font-medium text-sm break-words" data-libre="${it.index}"></div>
                   <div><button data-retirer="${it.index}" class="rounded-lg bg-red-50 text-red-700 px-3 py-2 text-xs font-semibold">Retirer</button></div>
                 </li>`;
-              const libelleRecherche = (it.libellePromo || it.texte).replace(/'/g, "\\'");
               return `
                 <li class="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div class="min-w-0 flex-1">
                     ${it.badge
-                      ? `<button type="button" onclick="voirPromo('${libelleRecherche}')" class="text-left font-medium text-sm text-blue-950 hover:text-blue-700 underline decoration-emerald-400 break-words">${echapperTexte(it.texte)} ↗</button>`
+                      ? `<button type="button" data-voir="${it.position}" class="text-left font-medium text-sm text-blue-950 hover:text-blue-700 underline decoration-emerald-400 break-words">${echapperTexte(it.texte)} ↗</button>`
                       : `<span class="font-medium text-sm break-words">${echapperTexte(it.texte)}</span>`
                     }
-                    ${it.badge ? `<span class="ml-2 text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded inline-block">${it.badge}</span>` : ''}
+                    ${it.badge ? `<span class="ml-2 text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded inline-block">${echapperTexte(it.badge)}</span>` : ''}
                   </div>
                   <div class="flex items-center justify-between gap-2 shrink-0 sm:flex-wrap sm:max-w-[55%]">
-                    ${it.prix ? `<span class="font-bold text-sm text-slate-700">${it.prix}</span>` : ''}
+                    ${it.prix ? `<span class="font-bold text-sm text-slate-700">${echapperTexte(it.prix)}</span>` : ''}
                     ${it.source === 'manuel'
-                      ? `<button type="button" onclick="basculerPromoById('${it.id}')" class="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 text-xs font-semibold">Retirer</button>`
+                      ? `<button type="button" data-enlever="${it.position}" class="px-2.5 py-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 text-xs font-semibold">Retirer</button>`
                       : `<button type="button" onclick="basculerMasquerItemListe('${it.cle}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-red-50 hover:text-red-600 text-xs font-semibold">Déjà en stock ×</button>
                          <button type="button" data-placard="${it.position}" class="px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-800 text-xs font-semibold">Au placard</button>`
                     }
@@ -1676,6 +1683,13 @@
       }
 
       conteneur.innerHTML = html;
+      conteneur.querySelectorAll("[data-voir]").forEach(b => {
+        const it = actifs[b.dataset.voir];
+        b.onclick = () => voirPromo(it.libellePromo || it.texte);
+      });
+      conteneur.querySelectorAll("[data-enlever]").forEach(b => {
+        b.onclick = () => basculerPromoById(actifs[b.dataset.enlever].id);
+      });
       conteneur.querySelectorAll("[data-placard]").forEach(bouton => {
         bouton.onclick = () => ajouterArticle(actifs[bouton.dataset.placard].ingredient, "placard");
       });
@@ -1730,7 +1744,7 @@
     async function copierListe() {
       const items = construireItemsListe(false);
       if (items.length === 0) return;
-      const parRayon = {};
+      const parRayon = Object.create(null);
       items.forEach(it => {
         if (!parRayon[it.rayon]) parRayon[it.rayon] = [];
         parRayon[it.rayon].push(ligneKeep(it));
@@ -1763,6 +1777,7 @@
       if (!nombre) return;
       promosManuelles = [];
       localStorage.setItem("carrefour_liste", "[]");
+      signalerModification();
       majBadgeListe();
       filtrerPromos();
       afficherListeCourses();
@@ -1814,6 +1829,137 @@
       }
     }
 
+    // Une entrée par élément pour que deux appareils puissent modifier des listes différentes
+    // ou ajouter deux articles en même temps. null mémorise un retrait.
+    const suivi = document.getElementById("synchro");
+    const attente = "carrefour_attente";
+    const reprise = "carrefour_reprise";
+    let reference, envoi = false, relancer = false, delaiSync;
+    const sources = new Map();
+
+    function instantane() {
+      const etat = {};
+      for (const nom of articles.libres) etat["libre:"+nom.toLowerCase()] = nom;
+      for (const nom of articles.placard) etat["placard:"+cleRecherche(nom)] = nom;
+      for (const p of promosManuelles) etat["promo:"+p.id] = p;
+      for (const [id, source] of sources) etat["source:"+id] = source;
+      for (const champ of reglages.querySelectorAll("input")) etat["option:"+champ.id] = champ.checked;
+      for (const c of creneaux) {
+        if (planning[c] || verrous.has(c)) etat["case:"+c] = [planning[c] || "", verrous.has(c)];
+      }
+      return etat;
+    }
+
+    function signalerModification() {
+      if (!reference) return;
+      try {
+        const actuel = instantane();
+        const patch = JSON.parse(localStorage.getItem(attente) || "{}");
+        for (const k of new Set([...Object.keys(reference), ...Object.keys(actuel)])) {
+          if (JSON.stringify(actuel[k]) !== JSON.stringify(reference[k])) patch[k] = actuel[k] ?? null;
+        }
+        localStorage.setItem(attente, JSON.stringify(patch));
+        reference = actuel;
+        suivi.textContent = "Synchronisation…";
+        clearTimeout(delaiSync);
+        delaiSync = setTimeout(synchroniser, 120);
+      } catch { suivi.textContent = "Stockage local indisponible"; }
+    }
+
+    function recevoirFamille({etat, repas, recettes: fiches}) {
+      const avant = JSON.stringify([reference, recettes, planning]);
+      const liste = {libres:[], placard:[]};
+      const promos = [];
+      for (const [k,v] of Object.entries(etat)) {
+        if (v == null) continue;
+        if (k.startsWith("libre:") && typeof v === "string") liste.libres.push(v);
+        if (k.startsWith("placard:") && typeof v === "string") liste.placard.push(v);
+        if (k.startsWith("promo:") && typeof v.libelle_brut === "string") promos.push(v);
+      }
+      const promosChangees = JSON.stringify(promos) !== JSON.stringify(promosManuelles);
+      articles = liste;
+      promosManuelles = promos;
+      recettes = fiches;
+      planning = repas;
+      verrous.clear();
+      for (const c of creneaux) {
+        const [id, verrou] = etat["case:"+c] || ["", false];
+        if (!planning[c] && id === RESTES) planning[c] = RESTES;
+        if ((planning[c] || "") === id ? verrou : planning[c]) verrous.add(c);
+      }
+      for (const champ of reglages.querySelectorAll("input")) {
+        const valeur = etat["option:"+champ.id];
+        if (typeof valeur === "boolean") champ.checked = valeur;
+      }
+      document.getElementById("restes-lundi").disabled = !document.getElementById("restes-midi").checked;
+      sources.clear();
+      for (const r of recettes) {
+        const source = etat["source:"+r.id];
+        if (source) sources.set(r.id, source);
+      }
+      reference = instantane();
+      if (avant === JSON.stringify([reference, recettes, planning])) return;
+      localStorage.setItem(stockageArticles, JSON.stringify(articles));
+      localStorage.setItem("carrefour_liste", JSON.stringify(promos));
+      sauverOptionsPlanning(false);
+      document.getElementById("badge-recettes").textContent = recettes.length;
+      if (promosChangees) filtrerPromos();
+      afficherRecettes();
+      afficherPlanning();
+      majBadgeListe();
+      if (!document.getElementById("vue-liste").classList.contains("hidden")) afficherListeCourses();
+    }
+
+    async function synchroniser() {
+      if (!reference) return;
+      if (envoi || ajoutEnCours) { relancer = true; return; }
+      envoi = true;
+      relancer = false;
+      try {
+        const depart = reference;
+        const brut = localStorage.getItem(attente);
+        const changements = JSON.parse(brut || "{}");
+        const amorce = localStorage.getItem(reprise) ? {} : {...depart};
+        // Un navigateur neuf ne doit pas imposer ses valeurs par défaut.
+        if (!localStorage.getItem(clePlanning)) {
+          for (const k of Object.keys(amorce)) {
+            if (k.startsWith("option:") || k.startsWith("case:")) delete amorce[k];
+          }
+        }
+        const {data,error} = await db.rpc("synchroniser_famille", {amorce, changements});
+        if (error || !data?.etat || !data.repas || !Array.isArray(data.recettes)) throw Error();
+        if (depart !== reference || ajoutEnCours || brut !== localStorage.getItem(attente)) {
+          relancer = true;
+          return;
+        }
+        if (!localStorage.getItem(reprise)) localStorage.setItem(reprise, JSON.stringify(depart));
+        recevoirFamille(data);
+        localStorage.removeItem(attente);
+        suivi.textContent = "Synchronisé";
+      } catch {
+        suivi.textContent = "Synchro en attente · Réessayer";
+      } finally {
+        envoi = false;
+        if (relancer) setTimeout(synchroniser, 300);
+      }
+    }
+
+    function demarrerSynchro() {
+      for (const r of recettes) {
+        try {
+          const s = JSON.parse(localStorage.getItem("carrefour_source_"+r.id));
+          if (s) sources.set(r.id, s);
+        } catch {}
+      }
+      reference = instantane();
+      const actualiser = () => { if (!document.hidden) synchroniser(); };
+      window.addEventListener("online", actualiser);
+      window.addEventListener("focus", actualiser);
+      document.addEventListener("visibilitychange", actualiser);
+      setInterval(actualiser, 15000);
+      return synchroniser();
+    }
+
     async function ouvrirEspace() {
       const retourErreur = /(?:[?#&])error(?:_code)?=/.test(location.search + location.hash);
       try {
@@ -1839,6 +1985,8 @@
           }
         });
         await initialiser();
+        if (planningDisponible) await demarrerSynchro();
+        else suivi.textContent = "Actualise la page";
         document.body.classList.add("connecte");
       } catch {
         fermerEspace("Impossible de vérifier l’accès. Vérifie ta connexion et réessaie.", true);
