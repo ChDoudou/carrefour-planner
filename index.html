@@ -150,7 +150,8 @@
       </div>
 
       <div>
-        <h2 class="text-base font-bold text-slate-900 mb-3">Tes recettes (classées par nombre d'ingrédients en promo cette semaine)</h2>
+        <h2 class="text-base font-bold text-slate-900">Tes recettes · Suggestions de la semaine</h2>
+        <p class="mt-1 mb-3 text-sm text-slate-600">Les recettes avec la plus grande part d’ingrédients en promo arrivent en premier. Le pourcentage indique la part des ingrédients concernés, sans garantir une économie.</p>
         <div id="grille-recettes" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
       </div>
     </section>
@@ -792,16 +793,17 @@
           return { ...ing, promoChoisie: promo, promos };
         });
         const nbEnPromo = detailsIng.filter(d => Boolean(d.promoChoisie)).length;
-        return { ...r, detailsIng, nbEnPromo };
-      }).sort((a, b) => b.nbEnPromo - a.nbEnPromo);
+        const partPromo = detailsIng.length ? nbEnPromo / detailsIng.length : 0;
+        return { ...r, detailsIng, nbEnPromo, partPromo };
+      }).sort((a, b) => b.partPromo - a.partPromo || b.nbEnPromo - a.nbEnPromo);
 
       grille.innerHTML = enrichies.map(r => `
-        <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between">
+        <div class="min-w-0 bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between">
           <div>
             <div class="flex items-start justify-between gap-2 mb-2">
-              <h3 class="font-bold text-slate-900">${r.nom}</h3>
+              <h3 class="min-w-0 break-words font-bold text-slate-900">${r.nom}</h3>
               <span class="text-xs font-semibold px-2 py-0.5 rounded-full shrink-0 ${r.nbEnPromo > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}">
-                ${r.nbEnPromo}/${r.detailsIng.length} en promo
+                ${r.nbEnPromo}/${r.detailsIng.length} en promo · ${Math.round(r.partPromo * 100)} %
               </span>
             </div>
             <ul class="space-y-1.5 mt-3">
@@ -827,15 +829,72 @@
               }).join("")}
             </ul>
           </div>
-          <div class="mt-4 pt-2.5 border-t border-slate-100 flex justify-between items-center">
-            <button type="button" onclick="chargerRecettePourEdition('${r.id}')" class="text-xs font-medium text-blue-700 hover:text-blue-900">✏️ Modifier</button>
-            <button type="button" onclick="supprimerRecette('${r.id}')" class="text-xs text-red-500 hover:text-red-700">Supprimer</button>
+          <div class="mt-4 pt-2.5 border-t border-slate-100">
+            <select class="ajout-planning w-full rounded-lg bg-blue-700 text-white text-sm font-medium px-3 py-2.5 disabled:bg-slate-500"
+                    data-recette="${r.id}" onchange="ajouterAuPlanning(this)"></select>
+            <p role="status" class="mt-2 text-xs text-slate-600 empty:hidden"></p>
+            <div class="mt-3 flex justify-between items-center">
+              <button type="button" onclick="chargerRecettePourEdition('${r.id}')" class="text-xs font-medium text-blue-700 hover:text-blue-900">✏️ Modifier</button>
+              <button type="button" onclick="supprimerRecette('${r.id}')" class="text-xs text-red-500 hover:text-red-700">Supprimer</button>
+            </div>
           </div>
         </div>
       `).join("");
     }
 
+    let ajoutEnCours = false;
+
+    function actualiserCreneauxLibres() {
+      const libres = JOURS.flatMap(jour => MOMENTS.map(moment => `${jour} - ${moment}`))
+        .filter(c => !planning[c]);
+      document.querySelectorAll(".ajout-planning").forEach(menu => {
+        const recette = recettes.find(r => String(r.id) === menu.dataset.recette);
+        const titre = libres.length ? "Ajouter au planning" : "Planning complet";
+        menu.setAttribute("aria-label", `${titre} · ${recette.nom}`);
+        menu.replaceChildren(new Option(titre, ""), ...libres.map(c => new Option(c, c)));
+        menu.options[0].disabled = true;
+        menu.selectedIndex = 0;
+        menu.disabled = ajoutEnCours || !libres.length;
+        const repas = Object.keys(planning).filter(c => planning[c] === recette.id);
+        menu.nextElementSibling.textContent = repas.length ? "Prévu · " + repas.join(", ") : "";
+      });
+    }
+
+    async function ajouterAuPlanning(menu) {
+      const creneau = menu.value;
+      const recette = recettes.find(r => String(r.id) === menu.dataset.recette);
+      if (ajoutEnCours || !creneau || !recette || planning[creneau]) return;
+      ajoutEnCours = true;
+      actualiserCreneauxLibres();
+      menu.nextElementSibling.textContent = "Ajout en cours…";
+      const controles = document.querySelectorAll("#vue-planning select, #vue-planning button");
+      controles.forEach(el => el.disabled = true);
+      let erreur;
+      try {
+        // Un autre appareil a pu remplir ce créneau depuis le chargement.
+        const res = await db.from("planning_semaine").insert([{ creneau, recette_id: recette.id }]);
+        erreur = res.error;
+      } catch {
+        erreur = true;
+      } finally {
+        ajoutEnCours = false;
+        controles.forEach(el => el.disabled = false);
+      }
+      if (erreur) {
+        actualiserCreneauxLibres();
+        menu.nextElementSibling.textContent = erreur.code === "23505"
+          ? "Créneau déjà pris. Actualise la page pour voir le planning."
+          : "Ajout non confirmé. Vérifie ta connexion et actualise la page.";
+        return;
+      }
+      planning[creneau] = recette.id;
+      afficherPlanning();
+      majBadgeListe();
+      if (!document.getElementById("vue-liste").classList.contains("hidden")) afficherListeCourses();
+    }
+
     function afficherPlanning() {
+      actualiserCreneauxLibres();
       const grille = document.getElementById("grille-planning");
 
       const recettesTriees = recettes.map(r => {
@@ -876,6 +935,7 @@
         planning[creneau] = recetteId;
         await db.from("planning_semaine").upsert({ creneau, recette_id: recetteId }, { onConflict: "creneau" });
       }
+      actualiserCreneauxLibres();
       majBadgeListe();
     }
 
