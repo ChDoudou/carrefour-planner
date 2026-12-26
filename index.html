@@ -96,6 +96,22 @@
       #contenu-liste li > div:last-child { flex-wrap: wrap; }
       #contenu-liste li > div:last-child button { margin-left: auto; }
     }
+
+    #contenu-liste li.course { position:relative; padding-left:48px; }
+    .cocher { width:44px; height:48px; display:grid; place-items:center; cursor:pointer; }
+    .course .cocher { position:absolute; left:0; top:4px; }
+    #vue-liste .cocher input { width:24px; height:24px; min-height:0; accent-color:#166534; cursor:pointer; }
+    #panier summary { cursor:pointer; padding:14px; color:#166534; font-weight:600; }
+    #fin-courses { margin:12px 0; order:4; }
+    @media(max-width:639px) {
+      #outils-courses { order:3; }
+      #contenu-liste li.course { min-height:58px; }
+      #contenu-liste .course > div:last-child { display:none; }
+      #contenu-liste .course.ouvert > div:last-child { display:flex; }
+      #contenu-liste .course > div:nth-child(2) { margin-right:48px; }
+      #contenu-liste .options-course { position:absolute; right:0; top:4px; width:44px; color:#1e40af; }
+      #panier { margin-bottom:12px; }
+    }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen">
@@ -302,7 +318,14 @@
           <button type="button" onclick="selectionnerListe()" class="text-sm text-blue-800 font-medium">Tout sélectionner</button>
         </div>
         <p id="confirmation-promos" role="status" class="text-sm text-emerald-800 empty:hidden mb-3"></p>
-        <div class="mb-4 rounded-xl border border-slate-200 bg-white p-3">
+        <div class="mb-4 rounded-xl border border-slate-200 bg-white p-4">
+          <div class="flex justify-between items-center font-bold text-blue-950" role="status">
+            <span id="reste-courses"></span><span id="compte-courses" class="text-sm"></span>
+          </div>
+          <progress id="progression" class="w-full h-3 accent-emerald-600" aria-label="Articles dans le panier"></progress>
+          <p class="text-xs text-slate-600 mt-1">Liste partagée en famille</p>
+        </div>
+        <div id="outils-courses" class="mb-4 rounded-xl border border-slate-200 bg-white p-3">
           <label for="article-libre" class="block mb-2 font-semibold text-sm text-slate-800">Ajouter un article libre</label>
           <form id="ajout-libre" class="flex gap-2">
             <input id="article-libre" aria-label="Article libre" placeholder="Ex. : pain, 2 savons…" maxlength="160" required class="min-w-0 flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm">
@@ -320,6 +343,10 @@
           <p id="etat-articles" role="status" class="text-sm break-words text-slate-700 empty:hidden"></p>
         </div>
         <div id="contenu-liste" class="space-y-6"></div>
+        <details id="panier" class="rounded-xl border bg-white">
+          <summary></summary><ul class="px-3 divide-y"></ul>
+        </details>
+        <button id="fin-courses" type="button" class="bg-blue-700 text-white rounded-xl py-3 px-5 font-semibold disabled:opacity-50">Terminer les courses</button>
       </div>
     </section>
 
@@ -460,7 +487,7 @@
         "vue-promos": ["Promotions", "Remises immédiates"],
         "vue-recettes": ["Mes recettes", recettes.length + (recettes.length > 1 ? " plats" : " plat")],
         "vue-planning": ["Ma semaine", nb + " / 14 repas"],
-        "vue-liste": ["Ma liste", document.getElementById("badge-liste").textContent + " à acheter"]
+        "vue-liste": ["Mode courses", document.getElementById("badge-liste").textContent + " à acheter"]
       }[vue];
       document.getElementById("titre-mobile").textContent = titre;
       document.getElementById("resume-mobile").textContent = resume;
@@ -1601,10 +1628,57 @@
       return items;
     }
 
+    const panier = document.getElementById("panier");
+    const finCourses = document.getElementById("fin-courses");
+    let coches = new Set(JSON.parse(localStorage.getItem("carrefour_panier") || "[]"));
+
+    function identifiantCourse(it) {
+      if (it.source === "libre") return "libre:"+it.texte.toLowerCase();
+      if (it.source === "manuel") return "promo:"+it.id;
+      return JSON.stringify([it.cle.split("|").sort(), it.ingredient, it.quantite, it.libellePromo]);
+    }
+    const aAcheter = it => !coches.has(identifiantCourse(it));
+
+    function enregistrerPanier() {
+      localStorage.setItem("carrefour_panier", JSON.stringify([...coches]));
+      signalerModification();
+      majBadgeListe();
+      afficherListeCourses();
+    }
+
+    function caseCourse(it) {
+      const label = document.createElement("label");
+      label.className = "cocher";
+      const champ = document.createElement("input");
+      champ.type = "checkbox";
+      champ.checked = !aAcheter(it);
+      champ.setAttribute("aria-label", it.texte);
+      champ.onchange = () => {
+        const id = identifiantCourse(it);
+        if (champ.checked) coches.add(id);
+        else coches.delete(id);
+        enregistrerPanier();
+      };
+      label.append(champ);
+      return label;
+    }
+
+    finCourses.onclick = () => {
+      if (!confirm("Terminer les courses ? Les articles libres et promotions cochés seront retirés. Les coches seront effacées. Le planning et le placard seront conservés.")) return;
+      articles.libres = articles.libres.filter(texte => aAcheter({source:"libre", texte}));
+      promosManuelles = promosManuelles.filter(p => aAcheter({source:"manuel", id:p.id}));
+      localStorage.setItem(stockageArticles, JSON.stringify(articles));
+      localStorage.setItem("carrefour_liste", JSON.stringify(promosManuelles));
+      coches.clear();
+      enregistrerPanier();
+      filtrerPromos();
+      messageArticles("Courses terminées. Planning et placard conservés.");
+    };
+
     function majBadgeListe() {
       document.getElementById("vider-promos").disabled = promosManuelles.length === 0;
       if (promosManuelles.length) document.getElementById("confirmation-promos").textContent = "";
-      document.getElementById("badge-liste").textContent = construireItemsListe(false).length;
+      document.getElementById("badge-liste").textContent = construireItemsListe(false).filter(aAcheter).length;
       actualiserEntete();
     }
 
@@ -1612,7 +1686,28 @@
       afficherPlacard();
       const conteneur = document.getElementById("contenu-liste");
       const tousItems = construireItemsListe(true);
-      const actifs = tousItems.filter(it => !it.estMasque);
+      const visibles = tousItems.filter(it => !it.estMasque);
+      const actifs = visibles.filter(aAcheter);
+      const pris = visibles.filter(it => !aAcheter(it));
+      const progression = document.getElementById("progression");
+      progression.max = visibles.length || 1;
+      progression.value = pris.length;
+      document.getElementById("reste-courses").textContent = actifs.length === 1 ? "1 article restant" : actifs.length+" articles restants";
+      document.getElementById("compte-courses").textContent = pris.length+" sur "+visibles.length;
+      panier.hidden = !pris.length;
+      finCourses.disabled = !coches.size;
+      panier.querySelector("summary").textContent = "Déjà dans le panier ("+pris.length+")";
+      const contenu = panier.querySelector("ul");
+      contenu.replaceChildren();
+      for (const it of pris) {
+        const ligne = document.createElement("li");
+        ligne.className = "flex items-center text-sm text-slate-600 break-words";
+        const texte = document.createElement("span");
+        texte.className = "min-w-0 line-through";
+        texte.textContent = it.texte;
+        ligne.append(caseCourse(it), texte);
+        contenu.append(ligne);
+      }
       reinitialiserCopie();
       document.getElementById("copier-liste").disabled = !actifs.length;
       const masques = tousItems.filter(it => it.estMasque);
@@ -1690,6 +1785,23 @@
       conteneur.querySelectorAll("[data-enlever]").forEach(b => {
         b.onclick = () => basculerPromoById(actifs[b.dataset.enlever].id);
       });
+      conteneur.querySelectorAll("li").forEach(ligne => {
+        const action = ligne.querySelector("[data-placard],[data-enlever],[data-retirer]");
+        if (!action) return;
+        const it = action.hasAttribute("data-retirer")
+          ? actifs.find(item => item.source === "libre" && item.index === Number(action.dataset.retirer))
+          : actifs[action.dataset.placard ?? action.dataset.enlever];
+        ligne.classList.add("course");
+        ligne.prepend(caseCourse(it));
+        const menu = document.createElement("button");
+        menu.type = "button";
+        menu.className = "mobile-seul options-course";
+        menu.textContent = "•••";
+        menu.setAttribute("aria-label", "Options pour "+it.texte);
+        menu.setAttribute("aria-expanded", "false");
+        menu.onclick = () => menu.setAttribute("aria-expanded", ligne.classList.toggle("ouvert"));
+        ligne.lastElementChild.before(menu);
+      });
       conteneur.querySelectorAll("[data-placard]").forEach(bouton => {
         bouton.onclick = () => ajouterArticle(actifs[bouton.dataset.placard].ingredient, "placard");
       });
@@ -1742,7 +1854,7 @@
     }
 
     async function copierListe() {
-      const items = construireItemsListe(false);
+      const items = construireItemsListe(false).filter(aAcheter);
       if (items.length === 0) return;
       const parRayon = Object.create(null);
       items.forEach(it => {
@@ -1839,6 +1951,7 @@
 
     function instantane() {
       const etat = {};
+      for (const id of coches) etat["panier:"+id] = true;
       for (const nom of articles.libres) etat["libre:"+nom.toLowerCase()] = nom;
       for (const nom of articles.placard) etat["placard:"+cleRecherche(nom)] = nom;
       for (const p of promosManuelles) etat["promo:"+p.id] = p;
@@ -1870,8 +1983,10 @@
       const avant = JSON.stringify([reference, recettes, planning]);
       const liste = {libres:[], placard:[]};
       const promos = [];
+      coches = new Set();
       for (const [k,v] of Object.entries(etat)) {
         if (v == null) continue;
+        if (k.startsWith("panier:") && v === true) coches.add(k.slice(7));
         if (k.startsWith("libre:") && typeof v === "string") liste.libres.push(v);
         if (k.startsWith("placard:") && typeof v === "string") liste.placard.push(v);
         if (k.startsWith("promo:") && typeof v.libelle_brut === "string") promos.push(v);
@@ -1900,6 +2015,7 @@
       reference = instantane();
       if (avant === JSON.stringify([reference, recettes, planning])) return;
       localStorage.setItem(stockageArticles, JSON.stringify(articles));
+      localStorage.setItem("carrefour_panier", JSON.stringify([...coches]));
       localStorage.setItem("carrefour_liste", JSON.stringify(promos));
       sauverOptionsPlanning(false);
       document.getElementById("badge-recettes").textContent = recettes.length;
