@@ -13,6 +13,12 @@
       background-color: #fff;
       color: #1e293b;
     }
+    body:not(.connecte) > :is(header,main), body.connecte > #connexion { display:none !important; }
+    #deconnexion { min-height:44px; padding:0 6px; color:white; font-size:12px; }
+    @media(max-width:639px) {
+      #deconnexion { position:absolute; top:0; right:6px; }
+      header h1.text-lg { padding-right:86px; }
+    }
     .mobile-seul { display: none; }
     @media (min-width:640px) { #form-recette { margin-top:0; } }
     #auto-planning input[type=checkbox] { width:18px; height:18px; min-height:0; accent-color:#1d4ed8; }
@@ -94,6 +100,17 @@
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen">
 
+  <section id="connexion" class="max-w-md mx-auto px-4 py-16">
+    <div class="bg-white shadow-sm border rounded-xl overflow-hidden">
+      <h1 class="bg-blue-900 text-white px-5 py-4 font-bold text-lg">🛒 Carrefour Auchy-les-Mines</h1>
+      <div class="p-5 space-y-4">
+        <h2 class="text-xl font-bold">Espace familial</h2>
+        <p id="etat-connexion" class="text-sm text-slate-600" role="status">Vérification de la connexion…</p>
+        <button id="google" type="button" disabled onclick="connexionGoogle()" class="w-full bg-white border border-slate-300 rounded-lg py-3 text-sm font-semibold text-slate-800 disabled:opacity-50">Continuer avec Google</button>
+        <button id="reessayer" type="button" hidden onclick="location.reload()" class="text-blue-800 text-sm py-3">Réessayer</button>
+      </div>
+    </div>
+  </section>
   <!-- En-tête -->
   <header class="bg-blue-900 text-white shadow-md sticky top-0 z-30">
     <div class="max-w-7xl mx-auto px-4 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
@@ -103,6 +120,7 @@
         </h1>
         <p id="compteur-promos" class="text-blue-200 text-xs sm:text-sm">Chargement...</p>
         <div id="entete-mobile" class="mobile-seul"><span id="titre-mobile">Promotions</span><span id="resume-mobile">Remises immédiates</span></div>
+        <button id="deconnexion" type="button" onclick="deconnexion()">Déconnexion</button>
       </div>
       <nav class="flex flex-wrap gap-1.5 sm:gap-2">
         <button type="button" onclick="basculerOnglet('promos')" id="tab-promos" class="tab-btn px-3 py-2 rounded-lg text-sm font-medium bg-white text-blue-900 shadow">
@@ -1761,7 +1779,72 @@
     });
 
     document.getElementById("tab-promos").setAttribute("aria-current","page");
-    initialiser();
+    const retourSite = "https://chdoudou.github.io/carrefour-planner/";
+    const etatConnexion = document.getElementById("etat-connexion");
+    const boutonGoogle = document.getElementById("google");
+    function fermerEspace(message, reessayer = false) {
+      document.body.classList.remove("connecte");
+      etatConnexion.textContent = message;
+      boutonGoogle.disabled = !db;
+      document.getElementById("reessayer").hidden = !reessayer;
+    }
+
+    async function connexionGoogle() {
+      boutonGoogle.disabled = true;
+      etatConnexion.textContent = "Ouverture de Google…";
+      try {
+        const {error} = await db.auth.signInWithOAuth({
+          provider:"google", options:{redirectTo:retourSite, queryParams:{prompt:"select_account"}}
+        });
+        if (error) throw error;
+      } catch {
+        fermerEspace("Google est indisponible. Réessaie dans un instant.", true);
+      }
+    }
+
+    async function deconnexion() {
+      fermerEspace("Déconnexion…");
+      boutonGoogle.disabled = true;
+      try {
+        const {error} = await db.auth.signOut({scope:"local"});
+        if (error) throw error;
+        location.replace(location.pathname);
+      } catch {
+        fermerEspace("Déconnexion non confirmée. Vérifie ta connexion et réessaie.", true);
+      }
+    }
+
+    async function ouvrirEspace() {
+      const retourErreur = /(?:[?#&])error(?:_code)?=/.test(location.search + location.hash);
+      try {
+        const {data,error} = await db.auth.getSession();
+        if (retourErreur) history.replaceState(null,"",location.pathname);
+        if (error) throw error;
+        if (!data.session) {
+          fermerEspace(retourErreur ? "Connexion refusée ou annulée. Utilise un compte Google de la famille." :
+            "Utilise ton compte Google pour retrouver les recettes et le planning de la famille.");
+          return;
+        }
+        const acces = await db.rpc("acces_familial");
+        if (acces.error) throw acces.error;
+        if (acces.data !== true) {
+          fermerEspace("Ce compte n’a pas accès à cet espace familial. Choisis un autre compte.");
+          return;
+        }
+        const utilisateur = data.session.user.id;
+        db.auth.onAuthStateChange((event, session) => {
+          if (event === "SIGNED_OUT" || (session && session.user.id !== utilisateur)) {
+            document.body.classList.remove("connecte");
+            location.replace(location.pathname);
+          }
+        });
+        await initialiser();
+        document.body.classList.add("connecte");
+      } catch {
+        fermerEspace("Impossible de vérifier l’accès. Vérifie ta connexion et réessaie.", true);
+      }
+    }
+    ouvrirEspace();
   </script>
 </body>
 </html>
