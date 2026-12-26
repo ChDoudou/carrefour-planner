@@ -154,6 +154,17 @@
           </button>
         </div>
 
+        <div id="import-url" class="mb-4 rounded-xl border border-blue-100 bg-blue-50 p-3">
+          <label for="url-recette" class="block font-semibold text-sm text-blue-900 mb-2">Importer une recette depuis un lien</label>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="url-recette" type="url" maxlength="2048" placeholder="Colle le lien de la recette" class="min-w-0 flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm" onkeydown="if(event.key==='Enter'){event.preventDefault(); importerRecetteUrl()}">
+            <button type="button" id="btn-import-url" onclick="importerRecetteUrl()" class="bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white text-sm font-medium px-4 py-2 rounded-lg">Importer la recette</button>
+          </div>
+          <p class="mt-2 text-xs text-slate-600">Marmiton · Cuisine AZ · 750g · Journal des Femmes</p>
+          <p id="etat-import-url" role="status" class="mt-2 text-sm text-blue-900 empty:hidden"></p>
+          <div id="source-brouillon" class="text-sm mt-2 empty:hidden"></div>
+          <button type="button" id="annuler-import" hidden class="mt-2 text-xs font-medium text-blue-800 underline" onclick="reinitialiserFormRecette()">Effacer le brouillon importé</button>
+        </div>
         <div class="mb-4">
           <label class="block text-xs font-semibold text-slate-600 mb-1">Nom du plat</label>
           <input type="text" id="recette-nom" placeholder="Ex : Poulet curry coco, Gratin dauphinois, Lasagnes..." class="w-full border border-slate-300 rounded-lg px-3.5 py-2 text-sm focus:ring-2 focus:ring-blue-600 focus:outline-none" />
@@ -838,8 +849,8 @@
           <span class="inline-flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border ${enPromo ? 'bg-emerald-50 text-emerald-900 border-emerald-300' : 'bg-white text-slate-700 border-slate-300'} shadow-sm">
             ${enPromo ? '🏷️' : '•'}
             <button type="button" onclick="modifierIngredient(${idx})" title="Modifier cet ingrédient" class="text-left hover:underline">
-              ${item.quantite ? `<strong class="text-slate-900">${item.quantite}</strong>` : ''}
-              <span>${item.nom}</span> ✎
+              ${item.quantite ? `<strong class="text-slate-900">${echapperTexte(item.quantite)}</strong>` : ''}
+              <span>${echapperTexte(item.nom)}</span> ✎
             </button>
             ${enPromo ? `
               <button type="button" onclick="voirPromo('${libelleEchappe}')" title="Voir ce produit dans le catalogue" class="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-0.5 rounded-full text-[11px] transition">
@@ -858,6 +869,114 @@
           </span>
         `;
       }).join("");
+    }
+
+    // Les textes importés restent des données, y compris après relecture de la recette.
+    function echapperTexte(valeur) {
+      return String(valeur).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+    }
+
+    const sitesRecettes = new Set(["www.marmiton.org","www.cuisineaz.com","www.750g.com","cuisine.journaldesfemmes.fr"]);
+    function lienRecette(valeur) {
+      try {
+        const u = new URL(valeur);
+        if (u.protocol !== "https:" || u.username || u.password || u.port || !sitesRecettes.has(u.hostname)) return "";
+        return u.origin + u.pathname;
+      } catch { return ""; }
+    }
+
+    let sourceImport = null;
+    let demandeImport = null;
+    const champLien = document.getElementById("url-recette");
+    const boutonImport = document.getElementById("btn-import-url");
+    const etatImport = document.getElementById("etat-import-url");
+
+    function afficherSource(zone, source) {
+      zone.replaceChildren();
+      const url = lienRecette(source?.url);
+      if (!url) return;
+      const lien = document.createElement("a");
+      lien.href = url;
+      lien.target = "_blank";
+      lien.rel = "noopener noreferrer";
+      lien.className = "text-blue-700 underline font-medium";
+      lien.textContent = "Recette originale ↗";
+      zone.append(lien);
+      if (source.preparation) zone.append(" · Préparation " + source.preparation + " min");
+      if (source.cuisson) zone.append(" · Cuisson " + source.cuisson + " min");
+    }
+
+    function fermerImport() {
+      demandeImport?.abort();
+      demandeImport = sourceImport = null;
+      champLien.value = etatImport.textContent = "";
+      boutonImport.disabled = champLien.disabled = false;
+      document.getElementById("annuler-import").hidden = true;
+      document.getElementById("import-url").hidden = !!recetteEnCoursEditionId;
+      afficherSource(document.getElementById("source-brouillon"), null);
+    }
+
+    function brouillonOccupe() {
+      return ingredientsBrouillon.length || ["recette-nom","texte-import-masse","saisie-ing","saisie-qte"]
+        .some(id => document.getElementById(id).value.trim());
+    }
+
+    async function importerRecetteUrl() {
+      if (demandeImport || recetteEnCoursEditionId) return;
+      const url = lienRecette(champLien.value.trim());
+      if (!url) {
+        etatImport.textContent = "Colle le lien HTTPS d’une recette de l’un des quatre sites indiqués.";
+        return;
+      }
+      if (brouillonOccupe()) {
+        etatImport.textContent = "Un brouillon est en cours. Enregistre-le ou vide le formulaire avant d’importer.";
+        return;
+      }
+      const requete = new AbortController();
+      demandeImport = requete;
+      const delai = setTimeout(() => requete.abort(), 20000);
+      boutonImport.disabled = champLien.disabled = true;
+      etatImport.textContent = "Import en cours…";
+      try {
+        const res = await fetch(SUPABASE_URL + "/functions/v1/import-recette", {
+          method:"POST", headers:{ "Content-Type":"application/json", apikey:SUPABASE_ANON_KEY },
+          body:JSON.stringify({url}), signal:requete.signal
+        });
+        const data = await res.json();
+        if (demandeImport !== requete) return;
+        if (!res.ok) {
+          etatImport.textContent = res.status === 429 ? "Réessaie dans une minute." :
+            "Import impossible. Vérifie le lien ou utilise « Coller une liste d’ingrédients ».";
+          return;
+        }
+        const fiche = data.brouillon;
+        if (!fiche || typeof fiche.nom !== "string" || !fiche.nom.trim() ||
+            !Array.isArray(fiche.ingredients) || !fiche.ingredients.length ||
+            !fiche.ingredients.every(i => typeof i?.nom === "string" && i.nom.trim() && typeof i.quantite === "string")) {
+          throw new Error("Fiche incomplète");
+        }
+        if (brouillonOccupe()) {
+          etatImport.textContent = "Saisie conservée. Le formulaire a changé pendant l’import.";
+          return;
+        }
+        const lignes = normaliserIngredientsRecette(fiche.ingredients);
+        sourceImport = {url, preparation:data.preparation, cuisson:data.cuisson};
+        document.getElementById("recette-nom").value = fiche.nom.trim();
+        ingredientsBrouillon = lignes;
+        afficherBrouillonIngredients();
+        afficherSource(document.getElementById("source-brouillon"), sourceImport);
+        document.getElementById("annuler-import").hidden = false;
+        etatImport.textContent = lignes.length + (lignes.length === 1 ? " ingrédient importé." : " ingrédients importés.") +
+          " Le lien et les durées restent sur ce navigateur.";
+      } catch {
+        if (demandeImport === requete) etatImport.textContent = "Import indisponible. Réessaie ou colle les ingrédients manuellement.";
+      } finally {
+        clearTimeout(delai);
+        if (demandeImport === requete) {
+          demandeImport = null;
+          boutonImport.disabled = champLien.disabled = false;
+        }
+      }
     }
 
     function basculerModeImport() {
@@ -943,6 +1062,7 @@
       const rec = recettes.find(r => r.id === id);
       if (!rec) return;
       recetteEnCoursEditionId = id;
+      fermerImport();
       ouvrirFormulaire(true);
       terminerEditionIngredient();
       document.getElementById("texte-import-masse").value = "";
@@ -956,6 +1076,7 @@
 
     function reinitialiserFormRecette() {
       recetteEnCoursEditionId = null;
+      fermerImport();
       ouvrirFormulaire(false);
       terminerEditionIngredient();
       document.getElementById("texte-import-masse").value = "";
@@ -997,6 +1118,10 @@
           .select();
         if (error) return alert("Erreur : " + error.message);
         recettes.unshift(data[0]);
+        if (sourceImport) {
+          try { localStorage.setItem("carrefour_source_" + data[0].id, JSON.stringify(sourceImport)); }
+          catch { alert("Recette enregistrée. Ce navigateur n’a pas pu conserver le lien et les durées."); }
+        }
       }
 
       document.getElementById("badge-recettes").textContent = recettes.length;
@@ -1011,6 +1136,7 @@
       if (!confirm("Supprimer cette recette ?")) return;
       await db.from("recettes").delete().eq("id", id);
       recettes = recettes.filter(r => r.id !== id);
+      localStorage.removeItem("carrefour_source_" + id);
       Object.keys(planning).forEach(k => {
         if (planning[k] === id) { delete planning[k]; verrous.delete(k); }
       });
@@ -1044,11 +1170,12 @@
         <div class="min-w-0 bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between">
           <div>
             <div class="flex items-start justify-between gap-2 mb-2">
-              <h3 class="min-w-0 break-words font-bold text-slate-900">${r.nom}</h3>
+              <h3 class="min-w-0 break-words font-bold text-slate-900">${echapperTexte(r.nom)}</h3>
               <span class="text-xs font-semibold px-2 py-0.5 rounded-full shrink-0 ${r.nbEnPromo > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500'}">
                 ${r.nbEnPromo}/${r.detailsIng.length} en promo · ${Math.round(r.partPromo * 100)} %
               </span>
             </div>
+            <div class="source-recette text-xs text-slate-600 mb-2 empty:hidden"></div>
             <button type="button" class="mobile-seul text-sm text-blue-700 font-medium w-full text-left" aria-expanded="false"
               onclick="const ouvert=this.getAttribute('aria-expanded')==='true'; this.setAttribute('aria-expanded',!ouvert); this.textContent=ouvert?'▸ Voir les ingrédients':'▾ Masquer les ingrédients'">▸ Voir les ingrédients</button>
             <ul class="space-y-1.5 mt-3">
@@ -1058,7 +1185,7 @@
                 return `
                   <li class="text-xs flex flex-col gap-1 ${topPromo ? 'text-emerald-900 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-lg' : 'text-slate-600 px-2'}">
                     <div class="flex items-center justify-between gap-2">
-                      <span>• ${d.quantite ? `<strong>${d.quantite}</strong> ` : ''}${d.nom}</span>
+                      <span>• ${d.quantite ? `<strong>${echapperTexte(d.quantite)}</strong> ` : ''}${echapperTexte(d.nom)}</span>
                       ${topPromo
                         ? `<span class="text-[10px] font-bold bg-emerald-600 text-white px-1.5 py-0.5 rounded shrink-0">${topPromo.type_remise}${remiseConditionnelle(topPromo) ? " · sous condition" : ""} (${topPromo.prix_promo})</span>`
                         : '<span class="text-slate-400">standard</span>'}
@@ -1085,6 +1212,10 @@
           </div>
         </div>
       `).join("");
+      grille.querySelectorAll(".source-recette").forEach((zone, i) => {
+        try { afficherSource(zone, JSON.parse(localStorage.getItem("carrefour_source_" + enrichies[i].id))); }
+        catch { /* La recette reste disponible sans ses métadonnées locales. */ }
+      });
       filtrerRecettes();
     }
 
@@ -1323,7 +1454,7 @@
                   <option value="restes" ${selectedId === RESTES ? 'selected' : ''}>Restes</option>
                   ${recettesTriees.map(r => `
                     <option value="${r.id}" ${r.id === selectedId ? 'selected' : ''}>
-                      ${r.nom}
+                      ${echapperTexte(r.nom)}
                     </option>
                   `).join("")}
                 </select>
@@ -1491,8 +1622,8 @@
                 <li class="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div class="min-w-0 flex-1">
                     ${it.badge
-                      ? `<button type="button" onclick="voirPromo('${libelleRecherche}')" class="text-left font-medium text-sm text-blue-950 hover:text-blue-700 underline decoration-emerald-400 break-words">${it.texte} ↗</button>`
-                      : `<span class="font-medium text-sm break-words">${it.texte}</span>`
+                      ? `<button type="button" onclick="voirPromo('${libelleRecherche}')" class="text-left font-medium text-sm text-blue-950 hover:text-blue-700 underline decoration-emerald-400 break-words">${echapperTexte(it.texte)} ↗</button>`
+                      : `<span class="font-medium text-sm break-words">${echapperTexte(it.texte)}</span>`
                     }
                     ${it.badge ? `<span class="ml-2 text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded inline-block">${it.badge}</span>` : ''}
                   </div>
@@ -1518,7 +1649,7 @@
             <div class="flex flex-wrap gap-2">
               ${masques.map(it => `
                 <button type="button" onclick="basculerMasquerItemListe('${it.cle}')" class="text-xs px-2.5 py-1 rounded-full bg-slate-100 text-slate-500 line-through hover:bg-slate-200">
-                  ${it.texte} ↺
+                  ${echapperTexte(it.texte)} ↺
                 </button>
               `).join("")}
             </div>
