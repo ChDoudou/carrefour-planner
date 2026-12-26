@@ -13,19 +13,66 @@
       background-color: #fff;
       color: #1e293b;
     }
+    .mobile-seul { display: none; }
+    @media (min-width:640px) { #form-recette { margin-top:0; } }
     @media (max-width: 639px) {
-      html { scroll-padding-top: 76px; }
+      html { --nav: calc(68px + env(safe-area-inset-bottom)); scroll-padding-bottom: var(--nav); }
+      html:has(#vue-liste:not(.hidden)) { scroll-padding-bottom: calc(var(--nav) + 70px); }
+      html:has(#vue-promos:not(.hidden)) { scroll-padding-top: 120px; }
+      .mobile-seul:not([hidden]) { display: block; }
       header, header > div.flex { display: contents; }
-      header > div > div { background: #1e3a8a; color: white; padding: 8px 12px 0; }
-      header h1.text-lg { font-size: 15px; line-height: 1.25; }
+      header > div > div { background: linear-gradient(115deg,#183b86,#194eb4); color: white; padding: 12px 16px; }
+      header h1.text-lg { font-size: 13px; line-height: 1.25; color: #dbeafe; }
+      header h1 span, #compteur-promos { display:none; }
+      #entete-mobile { display:flex; align-items:center; justify-content:space-between; margin-top:5px; font-size:22px; font-weight:700; }
+      #resume-mobile { font-size:12px; background:#ffffff24; padding:5px 9px; border-radius:20px; }
       header nav {
-        position: sticky; top: 0; z-index: 30; background: #1e3a8a;
-        display: grid !important; grid-template-columns: 1fr 1.4fr 1fr 1.2fr;
-        padding: 6px; gap: 4px !important;
+        position: fixed; inset:auto 0 0; z-index: 40; background:white;
+        display: grid !important; grid-template-columns: repeat(4,1fr);
+        height:var(--nav); padding:6px 6px calc(6px + env(safe-area-inset-bottom)); gap:4px !important;
+        border-top:1px solid #dce4ef; box-shadow:0 -3px 12px #1725540a;
       }
-      header .tab-btn { padding: 4px 0; font-size: 12px; line-height: 18px; }
-      header .icone { display: block; font-size: 16px; }
-      body main.max-w-7xl { padding: 12px 10px; }
+      header nav .tab-btn { position:relative; padding: 3px 0; font-size:12px; line-height:18px; background:white; color:#52647c; }
+      header nav .tab-btn.bg-white { background:#eaf2ff; color:#174bbb; font-weight:700; box-shadow:none; }
+      header .icone { display:block; font-size:19px; line-height:25px; }
+      header nav .tab-btn[data-label] { font-size:0; }
+      header nav .tab-btn[data-label]::after { content:attr(data-label); font-size:12px; }
+      header [id^="badge-"] { position:absolute; top:1px; left:58%; background:#be123c; color:white; border-radius:20px; padding:0 4px; font-size:10px; line-height:16px; min-width:16px; }
+      body main.max-w-7xl { padding: 10px 12px calc(var(--nav) + 16px); }
+      #vue-promos > div:first-child { position:sticky; top:0; z-index:15; padding:6px 0; gap:6px; margin-bottom:6px; background:#f8fafc; border:0; box-shadow:none; }
+      #recherche { flex:none; width:100%; padding-right:46px; }
+      #effacer-recherche { position:absolute; top:7px; right:1px; color:#174bbb; }
+      #haut-page { position:fixed; right:14px; bottom:calc(var(--nav) + 10px); z-index:12; border-radius:50%; background:#174bbb; color:white; font-size:20px; }
+      #vue-recettes > * { margin-top:10px; }
+      #vue-recettes > button:first-child { margin:0; }
+      #ouvrir-form[aria-expanded="false"] + div, #titre-form-recette, #grille-recettes > div[data-filtre],
+      #vue-recettes h2 + p, #vue-planning h2, #vue-planning h2 + p, #vue-liste h2, #vue-liste h2 + p { display:none; }
+      #grille-recettes { gap:10px; margin-top:10px; }
+      #grille-recettes > div { padding:12px; }
+      #grille-recettes li > div { flex-wrap:wrap; }
+      #grille-recettes li span { white-space:normal; overflow-wrap:anywhere; }
+      #grille-recettes li button { min-width:0; text-align:left; }
+      #grille-recettes li .truncate { overflow:visible; }
+      #grille-recettes li .shrink-0 { flex-shrink:1; }
+      #grille-recettes .mt-4 { margin-top:0; border:none; padding-top:0; }
+      #grille-recettes .mt-3.flex { margin-top:2px; }
+      #grille-recettes button[aria-expanded="false"] + ul, #contenu-liste .replie + ul { display:none; }
+      #vue-planning > div, #vue-liste > div { display:flex; flex-direction:column; padding:0; border:none; box-shadow:none; background:none; }
+      #vue-planning > div > div:first-child, #vue-liste > div > div:first-child { order:5; border:none; margin:0; padding:0; gap:0; }
+      #grille-planning { gap:10px; }
+      #grille-planning > div { background:white; }
+      #grille-planning .aujourdhui { border-color:#2563eb; }
+      #grille-planning .aujourdhui h3::after { content:"Aujourd’hui"; float:right; color:#047857; background:#d1fae5; border-radius:6px; padding:0 6px; font-size:12px; }
+      #grille-planning > div > div { display:grid; grid-template-columns:68px minmax(0,1fr); align-items:center; margin-top:5px; }
+      #grille-planning select { background:#f1f5f9; border:none; min-width:0; }
+      #grille-planning label { margin:0; font-size:13px; }
+      #vue-liste { padding-bottom:64px; }
+      #copier-liste { position:fixed; bottom:var(--nav); left:0; width:100%; z-index:25; border:8px solid white; border-radius:16px; height:60px; padding:0; box-shadow:0 0 0 4px white; }
+      #etat-copie:not(:empty) { position:fixed; bottom:calc(var(--nav) + 64px); left:8px; right:8px; background:#172554; color:white; padding:10px; border-radius:10px; z-index:26; margin:0; }
+      #vue-liste:has(#copie-manuelle:not([hidden])) #etat-copie { position:static; margin-bottom:8px; }
+      #vider-promos { width:100%; margin-top:10px; }
+      #contenu-liste > div { border:1px solid #dce4ef; border-radius:14px; background:white; padding:0 12px; margin:0 0 10px; }
+      #contenu-liste h3 { margin:0; background:white; padding:0; }
       .vue-onglet > .bg-white { padding: 12px; }
       main button, header .tab-btn { min-height: 44px; min-width: 44px; }
       main .vue-onglet :is(input, select, textarea) { font-size: 16px; min-height: 44px; }
@@ -33,7 +80,6 @@
       #grille-promos > div { padding: 12px; }
       #liste-ing-brouillon > span { width: 100%; padding: 2px 6px; gap: 4px; }
       #liste-ing-brouillon button, #contenu-liste button { max-width: 100%; overflow-wrap: anywhere; }
-      #contenu-liste h3 { position: sticky; top: 56px; z-index: 5; }
       #contenu-liste li { gap: 4px; padding: 8px 0; }
       #contenu-liste li > div:last-child { flex-wrap: wrap; }
       #contenu-liste li > div:last-child button { margin-left: auto; }
@@ -50,18 +96,19 @@
           🛒 Carrefour Auchy-les-Mines <span class="text-xs bg-red-600 px-2 py-0.5 rounded-full">Remises immédiates</span>
         </h1>
         <p id="compteur-promos" class="text-blue-200 text-xs sm:text-sm">Chargement...</p>
+        <div id="entete-mobile" class="mobile-seul"><span id="titre-mobile">Promotions</span><span id="resume-mobile">Remises immédiates</span></div>
       </div>
       <nav class="flex flex-wrap gap-1.5 sm:gap-2">
         <button type="button" onclick="basculerOnglet('promos')" id="tab-promos" class="tab-btn px-3 py-2 rounded-lg text-sm font-medium bg-white text-blue-900 shadow">
           <span class="icone">🏷️</span> Promos
         </button>
-        <button type="button" onclick="basculerOnglet('recettes')" id="tab-recettes" class="tab-btn px-3 py-2 rounded-lg text-sm font-medium bg-blue-800 text-white hover:bg-blue-700">
+        <button type="button" onclick="basculerOnglet('recettes')" id="tab-recettes" data-label="Recettes" class="tab-btn px-3 py-2 rounded-lg text-sm font-medium bg-blue-800 text-white hover:bg-blue-700">
           <span class="icone">🍳</span> Recettes (<span id="badge-recettes">0</span>)
         </button>
         <button type="button" onclick="basculerOnglet('planning')" id="tab-planning" class="tab-btn px-3 py-2 rounded-lg text-sm font-medium bg-blue-800 text-white hover:bg-blue-700">
           <span class="icone">📅</span> Planning
         </button>
-        <button type="button" onclick="basculerOnglet('liste')" id="tab-liste" class="tab-btn px-3 py-2 rounded-lg text-sm font-medium bg-blue-800 text-white hover:bg-blue-700">
+        <button type="button" onclick="basculerOnglet('liste')" id="tab-liste" data-label="Liste" class="tab-btn px-3 py-2 rounded-lg text-sm font-medium bg-blue-800 text-white hover:bg-blue-700">
           <span class="icone">📝</span> Liste (<span id="badge-liste">0</span>)
         </button>
       </nav>
@@ -76,11 +123,12 @@
         <input
           type="text"
           id="recherche"
-          oninput="filtrerPromos()"
+          aria-label="Rechercher un produit" oninput="rechercherPromos()"
           placeholder="Rechercher un produit ou un ingrédient (ex: poulet, beurre, saumon, pâtes...)"
           class="flex-1 border border-slate-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-600"
         />
-        <select id="filtre-rayon" onchange="filtrerPromos()" class="border border-slate-300 rounded-lg px-4 py-2.5 bg-white">
+        <button id="effacer-recherche" class="mobile-seul" hidden aria-label="Effacer la recherche" onclick="document.getElementById('recherche').value=''; rechercherPromos()">✕</button>
+        <select id="filtre-rayon" aria-label="Rayon" onchange="rechercherPromos()" class="border border-slate-300 rounded-lg px-4 py-2.5 bg-white">
           <option value="TOUS">Tous les rayons</option>
         </select>
       </div>
@@ -91,7 +139,8 @@
 
     <!-- ONGLET 2 : RECETTES & MATCHING PROMOS -->
     <section id="vue-recettes" class="vue-onglet hidden space-y-6">
-      <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+      <button id="ouvrir-form" class="mobile-seul w-full rounded-xl bg-white border border-slate-200 text-left px-3 text-blue-700 font-semibold text-sm" aria-controls="form-recette" aria-expanded="false" onclick="ouvrirFormulaire(this.getAttribute('aria-expanded') !== 'true')">＋ Créer une recette</button>
+      <div id="form-recette" class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
           <h2 id="titre-form-recette" class="text-base font-bold text-slate-900">➕ Créer une recette</h2>
           <button type="button" onclick="basculerModeImport()" class="text-xs font-medium text-blue-700 hover:text-blue-900 bg-blue-50 px-3 py-1.5 rounded-lg">
@@ -150,9 +199,11 @@
       </div>
 
       <div>
+        <input type="search" class="mobile-seul mb-3 w-full rounded-lg border border-slate-300 px-3" id="recherche-recettes" aria-label="Rechercher une recette" placeholder="Rechercher une recette" oninput="filtrerRecettes()">
         <h2 class="text-base font-bold text-slate-900">Tes recettes · Suggestions de la semaine</h2>
         <p class="mt-1 mb-3 text-sm text-slate-600">Les recettes avec la plus grande part d’ingrédients en promo arrivent en premier. Le pourcentage indique la part des ingrédients concernés, sans garantir une économie.</p>
         <div id="grille-recettes" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        <p id="aucune-recette" class="mobile-seul text-sm text-slate-600" hidden role="status">Aucune recette trouvée.</p>
       </div>
     </section>
 
@@ -169,6 +220,7 @@
           </button>
         </div>
         <div id="grille-planning" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+        <button class="mobile-seul my-3 rounded-lg bg-blue-700 text-white text-sm font-medium" onclick="basculerOnglet('liste')">Voir ma liste</button>
       </div>
     </section>
 
@@ -199,6 +251,7 @@
       </div>
     </section>
 
+    <button class="mobile-seul" hidden id="haut-page" aria-label="Retour en haut" onclick="window.scrollTo(0,0)">↑</button>
   </main>
 
   <script>
@@ -237,8 +290,53 @@
       afficherListeCourses();
     }
 
+    const petitEcran = window.matchMedia("(max-width: 639px)");
+    function actualiserEntete() {
+      const vue = document.querySelector(".vue-onglet:not(.hidden)").id;
+      const nb = Object.values(planning).filter(Boolean).length;
+      const [titre, resume] = {
+        "vue-promos": ["Promotions", "Remises immédiates"],
+        "vue-recettes": ["Mes recettes", recettes.length + (recettes.length > 1 ? " plats" : " plat")],
+        "vue-planning": ["Ma semaine", nb + " / 14 repas"],
+        "vue-liste": ["Ma liste", document.getElementById("badge-liste").textContent + " à acheter"]
+      }[vue];
+      document.getElementById("titre-mobile").textContent = titre;
+      document.getElementById("resume-mobile").textContent = resume;
+      actualiserRetour();
+    }
+
+    function actualiserRetour() {
+      document.getElementById("haut-page").hidden = window.scrollY < 450 ||
+        !document.getElementById("vue-liste").classList.contains("hidden");
+    }
+    window.addEventListener("scroll", actualiserRetour, { passive:true });
+
+    function rechercherPromos() {
+      filtrerPromos();
+      if (petitEcran.matches) window.scrollTo(0,0);
+    }
+
+    function ouvrirFormulaire(ouvert) {
+      const bouton = document.getElementById("ouvrir-form");
+      bouton.setAttribute("aria-expanded", ouvert);
+      bouton.textContent = ouvert ? "− Replier le formulaire" :
+        recetteEnCoursEditionId ? "✏️ Reprendre la modification" : "＋ Créer une recette";
+    }
+
+    function filtrerRecettes() {
+      const terme = cleRecherche(document.getElementById("recherche-recettes").value);
+      const cartes = document.querySelectorAll("#grille-recettes > div");
+      let visibles = 0;
+      cartes.forEach(carte => {
+        const trouve = cleRecherche(carte.querySelector("h3").textContent).includes(terme);
+        carte.toggleAttribute("data-filtre", !trouve);
+        if (trouve) visibles++;
+      });
+      document.getElementById("aucune-recette").hidden = !cartes.length || visibles > 0;
+    }
+
     function basculerOnglet(onglet) {
-      const mobile = window.matchMedia("(max-width: 639px)").matches;
+      const mobile = petitEcran.matches;
       const precedent = document.querySelector(".vue-onglet:not(.hidden)");
       if (mobile && precedent) precedent.dataset.position = window.scrollY;
       document.querySelectorAll(".vue-onglet").forEach(el => el.classList.add("hidden"));
@@ -246,17 +344,20 @@
       if (cible) cible.classList.remove("hidden");
 
       document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.removeAttribute("aria-current");
         btn.classList.remove("bg-white", "text-blue-900", "shadow");
         btn.classList.add("bg-blue-800", "text-white");
       });
       const actif = document.getElementById("tab-" + onglet);
       if (actif) {
+        actif.setAttribute("aria-current","page");
         actif.classList.remove("bg-blue-800", "text-white");
         actif.classList.add("bg-white", "text-blue-900", "shadow");
       }
 
       if (onglet === "liste") afficherListeCourses();
       if (mobile && cible) window.scrollTo(0, Number(cible.dataset.position || 0));
+      actualiserEntete();
     }
 
     function voirPromo(libelleProduit) {
@@ -402,6 +503,7 @@
     }
 
     function filtrerPromos() {
+      document.getElementById("effacer-recherche").hidden = !document.getElementById("recherche").value;
       const terme = cleRecherche(document.getElementById("recherche").value);
       const rayonChoisi = document.getElementById("filtre-rayon").value;
       const filtre = JSON.stringify([terme, rayonChoisi]);
@@ -707,6 +809,7 @@
       const rec = recettes.find(r => r.id === id);
       if (!rec) return;
       recetteEnCoursEditionId = id;
+      ouvrirFormulaire(true);
       terminerEditionIngredient();
       document.getElementById("texte-import-masse").value = "";
       document.getElementById("titre-form-recette").textContent = `✏️ Modifier la recette : ${rec.nom}`;
@@ -719,6 +822,7 @@
 
     function reinitialiserFormRecette() {
       recetteEnCoursEditionId = null;
+      ouvrirFormulaire(false);
       terminerEditionIngredient();
       document.getElementById("texte-import-masse").value = "";
       document.getElementById("titre-form-recette").textContent = "➕ Créer une recette";
@@ -763,6 +867,7 @@
 
       document.getElementById("badge-recettes").textContent = recettes.length;
       reinitialiserFormRecette();
+      document.getElementById("recherche-recettes").value = "";
       afficherRecettes();
       afficherPlanning();
       majBadgeListe();
@@ -782,6 +887,7 @@
     function afficherRecettes() {
       const grille = document.getElementById("grille-recettes");
       if (recettes.length === 0) {
+        document.getElementById("aucune-recette").hidden = true;
         grille.innerHTML = `<p class="col-span-full text-slate-500 text-sm">Aucune recette enregistrée. Crée tes plats habituels ci-dessus pour voir leurs ingrédients en promotion.</p>`;
         return;
       }
@@ -806,6 +912,8 @@
                 ${r.nbEnPromo}/${r.detailsIng.length} en promo · ${Math.round(r.partPromo * 100)} %
               </span>
             </div>
+            <button type="button" class="mobile-seul text-sm text-blue-700 font-medium w-full text-left" aria-expanded="false"
+              onclick="const ouvert=this.getAttribute('aria-expanded')==='true'; this.setAttribute('aria-expanded',!ouvert); this.textContent=ouvert?'▸ Voir les ingrédients':'▾ Masquer les ingrédients'">▸ Voir les ingrédients</button>
             <ul class="space-y-1.5 mt-3">
               ${r.detailsIng.map(d => {
                 const topPromo = d.promoChoisie;
@@ -840,6 +948,7 @@
           </div>
         </div>
       `).join("");
+      filtrerRecettes();
     }
 
     let ajoutEnCours = false;
@@ -903,16 +1012,17 @@
         return { ...r, nb };
       }).sort((a, b) => b.nb - a.nb);
 
-      grille.innerHTML = JOURS.map(jour => `
-        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-3">
+      const aujourdHui = (new Date().getDay() + 6) % 7;
+      grille.innerHTML = JOURS.map((jour, index) => `
+        <div class="${index === aujourdHui ? 'aujourdhui' : ''} bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-3">
           <h3 class="font-bold text-blue-900 text-sm border-b border-slate-200 pb-1.5">${jour}</h3>
           ${MOMENTS.map(moment => {
             const creneau = `${jour} - ${moment}`;
             const selectedId = planning[creneau] || "";
             return `
               <div>
-                <label class="block text-xs font-medium text-slate-500 mb-1">${moment}</label>
-                <select onchange="choisirRepas('${creneau}', this.value)" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+                <label class="block text-xs font-medium text-slate-500 mb-1"><span class="sm:hidden">${moment === "Midi" ? "☀️" : "🌙"} </span>${moment}</label>
+                <select aria-label="${creneau}" onchange="choisirRepas('${creneau}', this.value)" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
                   <option value="">-- Libre --</option>
                   ${recettesTriees.map(r => `
                     <option value="${r.id}" ${r.id === selectedId ? 'selected' : ''}>
@@ -1034,6 +1144,7 @@
       document.getElementById("vider-promos").disabled = promosManuelles.length === 0;
       if (promosManuelles.length) document.getElementById("confirmation-promos").textContent = "";
       document.getElementById("badge-liste").textContent = construireItemsListe(false).length;
+      actualiserEntete();
     }
 
     function afficherListeCourses() {
@@ -1057,7 +1168,11 @@
 
       let html = Object.entries(parRayon).map(([rayon, liste]) => `
         <div>
-          <h3 class="font-bold text-blue-900 bg-blue-50 px-3 py-1.5 rounded-lg mb-2">${rayon} (${liste.length})</h3>
+          <h3 class="font-bold text-blue-900 bg-blue-50 px-3 py-1.5 rounded-lg mb-2">
+            <span class="hidden sm:inline">${rayon} (${liste.length})</span>
+            <button class="mobile-seul w-full text-left text-sm" aria-expanded="true"
+              onclick="const ferme=this.parentElement.classList.toggle('replie'); this.setAttribute('aria-expanded',!ferme); this.firstElementChild.textContent=ferme?'▸':'▾'"><span>▾</span> ${rayon} (${liste.length})</button>
+          </h3>
           <ul class="divide-y divide-slate-100">
             ${liste.map(it => {
               const libelleRecherche = (it.libellePromo || it.texte).replace(/'/g, "\\'");
@@ -1164,6 +1279,7 @@
         document.getElementById("texte-copie").value = texte;
         document.getElementById("copie-manuelle").hidden = false;
         selectionnerListe();
+        if (petitEcran.matches) document.getElementById("copie-manuelle").scrollIntoView({block:"start"});
       }
     }
 
@@ -1188,6 +1304,7 @@
       }
     });
 
+    document.getElementById("tab-promos").setAttribute("aria-current","page");
     initialiser();
   </script>
 </body>
