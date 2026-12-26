@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1e3a8a" />
+  <link rel="manifest" href="./manifest.webmanifest" />
   <title>Carrefour Auchy-les-Mines — Promos, Recettes & Planning</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -312,6 +314,7 @@
             </button>
           </div>
         </div>
+        <p id="bilan-keep" role="status" class="empty:hidden mb-3 rounded-xl bg-blue-50 text-blue-900 p-3 text-sm"></p>
         <p id="etat-copie" role="status" class="text-sm text-slate-700 empty:hidden mb-3"></p>
         <div id="copie-manuelle" hidden class="mb-4">
           <textarea id="texte-copie" readonly rows="6" aria-label="Liste à copier manuellement" class="w-full border border-slate-300 rounded-lg p-2 text-sm"></textarea>
@@ -1806,7 +1809,27 @@
         bouton.onclick = () => ajouterArticle(actifs[bouton.dataset.placard].ingredient, "placard");
       });
       conteneur.querySelectorAll("[data-libre]").forEach(champ => {
-        champ.textContent = articles.libres[champ.dataset.libre];
+        const nom = articles.libres[champ.dataset.libre];
+        champ.textContent = nom;
+        const offres = offresArticle(nom);
+        if (!offres.length) return;
+        const details = document.createElement("details");
+        const resume = document.createElement("summary");
+        resume.className = "cursor-pointer text-red-700 text-xs font-semibold py-2";
+        resume.textContent = offres.length + (offres.length === 1 ? " promotion" : " promotions");
+        details.append(resume);
+        details.ontoggle = () => {
+          if (!details.open || details.childElementCount > 1) return;
+          for (const offre of offres) {
+            const bouton = document.createElement("button");
+            bouton.type = "button";
+            bouton.className = "block text-left text-xs text-blue-800 py-2 underline";
+            bouton.textContent = [offre.libelle_brut, offre.type_remise].filter(Boolean).join(" · ");
+            bouton.onclick = () => voirPromo(offre.libelle_brut);
+            details.append(bouton);
+          }
+        };
+        champ.append(details);
       });
       conteneur.querySelectorAll("[data-retirer]").forEach(bouton => {
         bouton.onclick = () => {
@@ -2076,6 +2099,87 @@
       return synchroniser();
     }
 
+    // Le partage Android fournit le texte de la note choisie, sans accès au compte Keep.
+    const partageEnAttente = "planner_partage";
+    const bilanKeep = document.getElementById("bilan-keep");
+    if ("serviceWorker" in navigator && window.isSecureContext) {
+      navigator.serviceWorker.register("./partage-sw.js").catch(() => {
+        bilanKeep.textContent = "Partage Android indisponible. Actualise la page en ligne.";
+      });
+    }
+    const partage = /^#partage=([a-f0-9-]{36}|erreur)$/.exec(location.hash);
+    if (partage) {
+      sessionStorage.setItem(partageEnAttente, partage[1]);
+      history.replaceState(null, "", location.pathname);
+    }
+
+    function lireListeKeep(texte) {
+      let ignores = 0, invalides = 0;
+      const noms = [];
+      for (const ligne of texte.split(/\r\n?|\n/)) {
+        const m = /^\s*\[\s*([xX]?)\s*\]\s*(.*)$/.exec(ligne);
+        if (!m) continue; // titre ou texte libre
+        if (m[1]) { ignores++; continue; }
+        const nom = m[2].trim().replace(/\s+/g," ");
+        if (!nom || nom.length > 160) invalides++;
+        else noms.push(nom);
+      }
+      return {noms, ignores, invalides};
+    }
+
+    function offresArticle(nom) {
+      const terme = nom.replace(/\s+en\s+promo(?:tion)?s?$/i,"").trim();
+      if (cleRecherche(terme) === "poisson") {
+        const poissons = ["poisson","saumon","cabillaud","sardine","thon","truite","colin","maquereau","merlu","lieu noir","dorade","sole"];
+        return [...new Map(poissons.flatMap(trouverPromosPourIngredient).map(p => [p.id,p])).values()];
+      }
+      return trouverPromosPourIngredient(terme);
+    }
+
+    async function importerPartage() {
+      const id = sessionStorage.getItem(partageEnAttente);
+      if (!id) return;
+      basculerOnglet("liste");
+      window.scrollTo(0,0);
+      if (!planningDisponible || !reference || suivi.textContent !== "Synchronisé") {
+        bilanKeep.textContent = "Import en attente. Actualise la page une fois la connexion rétablie.";
+        return;
+      }
+      try {
+        const cache = await caches.open("planner-partages-v1");
+        const cle = new URL("./partage-"+id,location.href).href;
+        const rep = await cache.match(cle);
+        if (!rep || Date.now()-Number(rep.headers.get("X-Date")) > 900000) {
+          sessionStorage.removeItem(partageEnAttente);
+          await cache.delete(cle);
+          bilanKeep.textContent = "Partage expiré ou indisponible. Renvoie la liste depuis Keep.";
+          return;
+        }
+        const {noms, ignores, invalides} = lireListeKeep(await rep.text());
+        const normaliser = nom => cleRecherche(nom) || nom.toLowerCase();
+        const deja = new Set(construireItemsListe(false).map(it => normaliser(it.ingredient || it.texte)));
+        const ajouts = [];
+        for (const nom of noms) {
+          const key = normaliser(nom);
+          if (deja.has(key)) continue;
+          deja.add(key);
+          ajouts.push(nom);
+        }
+        const promos = ajouts.filter(n => offresArticle(n).length).length;
+        if (ajouts.length && !enregistrerArticles({...articles, libres:[...articles.libres,...ajouts]}, "")) {
+          bilanKeep.textContent = "Import interrompu. Vérifie le stockage local puis actualise la page.";
+          return;
+        }
+        sessionStorage.removeItem(partageEnAttente);
+        bilanKeep.textContent = noms.length || ignores || invalides
+          ? "Keep · Ajouts : "+ajouts.length+" · Avec promos : "+promos+" · Doublons : "+(noms.length-ajouts.length)+" · Cochés ignorés : "+ignores+(invalides ? " · Lignes invalides : "+invalides : "")
+          : "Aucune case reconnue. Partage une liste à cocher depuis Keep.";
+        await cache.delete(cle);
+      } catch {
+        bilanKeep.textContent = "Partage indisponible. Réessaie depuis Keep.";
+      }
+    }
+
     async function ouvrirEspace() {
       const retourErreur = /(?:[?#&])error(?:_code)?=/.test(location.search + location.hash);
       try {
@@ -2104,6 +2208,7 @@
         if (planningDisponible) await demarrerSynchro();
         else suivi.textContent = "Actualise la page";
         document.body.classList.add("connecte");
+        await importerPartage();
       } catch {
         fermerEspace("Impossible de vérifier l’accès. Vérifie ta connexion et réessaie.", true);
       }
