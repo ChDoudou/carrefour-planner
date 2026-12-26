@@ -15,6 +15,12 @@
     }
     .mobile-seul { display: none; }
     @media (min-width:640px) { #form-recette { margin-top:0; } }
+    #auto-planning input[type=checkbox] { width:18px; height:18px; min-height:0; accent-color:#1d4ed8; }
+    #auto-planning label { display:flex; align-items:center; gap:9px; min-height:44px; }
+    #grille-planning .choix-repas { display:grid; grid-template-columns:minmax(0,1fr) 44px 44px; align-items:center; }
+    #grille-planning .choix-repas button { min-height:44px; color:#1d4ed8; border-radius:10px; font-size:19px; }
+    #grille-planning .choix-repas button[aria-pressed=true] { background:#dbeafe; }
+    #grille-planning .choix-repas button:disabled { opacity:.35; }
     @media (max-width: 639px) {
       html { --nav: calc(68px + env(safe-area-inset-bottom)); scroll-padding-bottom: var(--nav); }
       html:has(#vue-liste:not(.hidden)) { scroll-padding-bottom: calc(var(--nav) + 70px); }
@@ -63,9 +69,9 @@
       #grille-planning > div { background:white; }
       #grille-planning .aujourdhui { border-color:#2563eb; }
       #grille-planning .aujourdhui h3::after { content:"Aujourd’hui"; float:right; color:#047857; background:#d1fae5; border-radius:6px; padding:0 6px; font-size:12px; }
-      #grille-planning > div > div { display:grid; grid-template-columns:68px minmax(0,1fr); align-items:center; margin-top:5px; }
+      #grille-planning > div > div { margin-top:7px; }
       #grille-planning select { background:#f1f5f9; border:none; min-width:0; }
-      #grille-planning label { margin:0; font-size:13px; }
+      #grille-planning label { margin:0 0 4px; font-size:13px; }
       #vue-liste { padding-bottom:64px; }
       #copier-liste { position:fixed; bottom:var(--nav); left:0; width:100%; z-index:25; border:8px solid white; border-radius:16px; height:60px; padding:0; box-shadow:0 0 0 4px white; }
       #etat-copie:not(:empty) { position:fixed; bottom:calc(var(--nav) + 64px); left:8px; right:8px; background:#172554; color:white; padding:10px; border-radius:10px; z-index:26; margin:0; }
@@ -219,6 +225,25 @@
             Réinitialiser la semaine
           </button>
         </div>
+        <div id="auto-planning" class="rounded-xl border border-slate-200 bg-white p-3 mb-3 text-sm">
+          <div class="flex flex-wrap items-center justify-between gap-1">
+            <h3 class="font-bold text-base">Planning automatique</h3>
+            <button type="button" class="text-blue-700 font-medium" aria-controls="reglages-planning" aria-expanded="false"
+              onclick="const zone=document.getElementById('reglages-planning'); zone.hidden=!zone.hidden; this.setAttribute('aria-expanded', !zone.hidden)">Réglages</button>
+          </div>
+          <p class="text-xs text-slate-600 my-2">Les soirs en semaine · Midi et soir le week-end</p>
+          <div id="reglages-planning" hidden>
+            <label><input id="priorite-promos" type="checkbox" checked>Priorité aux promotions</label>
+            <label><input id="restes-midi" type="checkbox" checked>Restes le midi en semaine</label>
+            <label><input id="restes-lundi" type="checkbox" checked>Inclure le lundi midi</label>
+            <label><input id="repeter-plats" type="checkbox">Répéter des plats si les recettes manquent</label>
+            <p class="text-xs text-slate-600 mb-3">Les réglages s’appliquent à la prochaine génération. Les cadenas, les réglages et « Restes » restent sur ce navigateur. Les recettes planifiées sont partagées.</p>
+          </div>
+          <button type="button" id="generer-semaine" class="w-full rounded-lg bg-blue-700 text-white font-semibold px-3 py-2.5 disabled:opacity-50" onclick="genererSemaine()" disabled>✨ Générer ma semaine</button>
+          <p class="mt-2 text-xs text-slate-600">Les cadenas protègent tes choix. Les restes n’ajoutent rien aux courses.</p>
+          <p id="bilan-planning" class="mt-2 font-semibold text-blue-900"></p>
+          <p id="etat-planning" class="mt-1 text-sm text-slate-700 empty:hidden" role="status"></p>
+        </div>
         <div id="grille-planning" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4"></div>
         <button class="mobile-seul my-3 rounded-lg bg-blue-700 text-white text-sm font-medium" onclick="basculerOnglet('liste')">Voir ma liste</button>
       </div>
@@ -291,6 +316,12 @@
     let motsClesPromos = [];
     let recettes = [];
     let planning = {};
+    const RESTES = "restes";
+    const creneaux = JOURS.flatMap(j => MOMENTS.map(m => j + " - " + m));
+    const verrous = new Set();
+    const reglages = document.getElementById("reglages-planning");
+    const etatPlanning = document.getElementById("etat-planning");
+    let planningDisponible = false;
     let promosManuelles = JSON.parse(localStorage.getItem("carrefour_liste") || "[]");
     let ingredientsMasquesListe = new Set();
     const stockageArticles = "carrefour_articles";
@@ -496,6 +527,9 @@
       (resPlanning.data || []).forEach(row => {
         planning[row.creneau] = row.recette_id;
       });
+      planningDisponible = !resPlanning.error && !resRecettes.error;
+      if (planningDisponible) chargerOptionsPlanning();
+      else etatPlanning.textContent = "Planning indisponible. Actualise la page avant de le modifier.";
 
       document.getElementById("compteur-promos").textContent = `${toutesLesPromos.length} remises immédiates actives`;
       document.getElementById("badge-recettes").textContent = recettes.length;
@@ -977,7 +1011,10 @@
       if (!confirm("Supprimer cette recette ?")) return;
       await db.from("recettes").delete().eq("id", id);
       recettes = recettes.filter(r => r.id !== id);
-      Object.keys(planning).forEach(k => { if (planning[k] === id) delete planning[k]; });
+      Object.keys(planning).forEach(k => {
+        if (planning[k] === id) { delete planning[k]; verrous.delete(k); }
+      });
+      sauverOptionsPlanning();
       document.getElementById("badge-recettes").textContent = recettes.length;
       afficherRecettes();
       afficherPlanning();
@@ -1052,10 +1089,164 @@
     }
 
     let ajoutEnCours = false;
+    const clePlanning = "carrefour_planning_options";
+    function chargerOptionsPlanning() {
+      let local;
+      try { local = JSON.parse(localStorage.getItem(clePlanning)); } catch {}
+      for (const c of creneaux) {
+        const precedent = local?.repas?.[c];
+        if (!planning[c] && precedent === RESTES) planning[c] = RESTES;
+        // Protéger aussi un repas ajouté depuis un autre appareil.
+        const nouveauPlat = planning[c] && precedent !== planning[c];
+        const protege = precedent === planning[c] && Array.isArray(local?.verrous) && local.verrous.includes(c);
+        if (nouveauPlat || protege) verrous.add(c);
+      }
+      for (const champ of reglages.querySelectorAll("input")) {
+        if (typeof local?.options?.[champ.id] === "boolean") champ.checked = local.options[champ.id];
+      }
+      document.getElementById("restes-lundi").disabled = !document.getElementById("restes-midi").checked;
+    }
+
+    function sauverOptionsPlanning() {
+      if (!planningDisponible) return;
+      const options = {};
+      for (const champ of reglages.querySelectorAll("input")) options[champ.id] = champ.checked;
+      try {
+        localStorage.setItem(clePlanning, JSON.stringify({ options, repas:planning, verrous:[...verrous] }));
+      } catch {
+        etatPlanning.textContent = "Le navigateur ne peut pas conserver les restes, les cadenas et les réglages.";
+      }
+    }
+    reglages.onchange = () => {
+      document.getElementById("restes-lundi").disabled = !document.getElementById("restes-midi").checked;
+      sauverOptionsPlanning();
+    };
+
+    function basculerVerrou(c) {
+      if (ajoutEnCours) return;
+      if (verrous.has(c)) verrous.delete(c);
+      else verrous.add(c);
+      etatPlanning.textContent = "";
+      sauverOptionsPlanning();
+      afficherPlanning();
+    }
+
+    function recettesPlanning() {
+      return recettes.map(r => {
+        const ings = normaliserIngredientsRecette(r.ingredients);
+        const nb = ings.filter(ing => obtenirPromoSelectionnee(ing).promo).length;
+        return { id:r.id, nom:r.nom, taux:ings.length ? nb / ings.length : 0 };
+      });
+    }
+
+    function proposerPlats() {
+      const promos = document.getElementById("priorite-promos").checked;
+      return recettesPlanning().map(r => ({
+        ...r, score: Math.random() * 0.35 + (promos ? r.taux : 0)
+      })).sort((a,b) => b.score - a.score).map(r => r.id);
+    }
+
+    function remplacerPlat(c) {
+      if (verrous.has(c)) return;
+      const candidats = proposerPlats().filter(id => id !== planning[c]);
+      const id = candidats.find(id => !Object.values(planning).includes(id)) ??
+        (document.getElementById("repeter-plats").checked ? candidats[0] : undefined);
+      if (id == null) {
+        etatPlanning.textContent = "Aucun autre plat disponible. Ajoute une recette ou autorise les répétitions.";
+        return;
+      }
+      return appliquerPlanning({...planning, [c]:id}, new Set(verrous), "Repas remplacé.");
+    }
+
+    function genererSemaine() {
+      if (!recettes.length) {
+        etatPlanning.textContent = "Enregistre une recette avant de générer la semaine.";
+        return;
+      }
+      const suite = {...planning};
+      const aRemplir = [];
+      creneaux.forEach((c,i) => {
+        if (verrous.has(c)) return;
+        if (i < 10 && i % 2 === 0) {
+          // Ne pas effacer un déjeuner cuisiné pour le remplacer par des restes.
+          if (suite[c] && suite[c] !== RESTES) return;
+          if (document.getElementById("restes-midi").checked &&
+              (i !== 0 || document.getElementById("restes-lundi").checked)) suite[c] = RESTES;
+          else delete suite[c];
+        } else aRemplir.push(c);
+      });
+      const choix = proposerPlats();
+      const utilises = new Set(Object.entries(suite).filter(([c]) => !aRemplir.includes(c)).map(([,id]) => id));
+      const disponibles = choix.filter(id => !utilises.has(id));
+      // Servir les créneaux déjà remplis en premier pour ne perdre aucun repas.
+      aRemplir.sort((a,b) => Number(!!planning[b]) - Number(!!planning[a]));
+      let manquants = 0;
+      let tour = 0;
+      for (const c of aRemplir) {
+        const index = disponibles.findIndex(id => id !== planning[c]);
+        let id = disponibles.splice(Math.max(0,index),1)[0];
+        if (id == null && document.getElementById("repeter-plats").checked) id = choix[tour++ % choix.length];
+        if (id != null) suite[c] = id;
+        else if (!suite[c]) manquants++;
+      }
+      const message = manquants ? `${manquants} repas à compléter. Ajoute des recettes ou autorise les répétitions dans Réglages.`
+        : "Planning mis à jour.";
+      return appliquerPlanning(suite, new Set(verrous), message);
+    }
+
+    function bloquerPlanning(enCours) {
+      ajoutEnCours = enCours;
+      actualiserCreneauxLibres();
+      document.querySelectorAll("#grille-planning select, #grille-planning button, #generer-semaine, #vue-planning button[onclick='viderPlanning()']").forEach(el => {
+        el.disabled = enCours || !planningDisponible || el.hasAttribute("data-protege");
+      });
+    }
+
+    async function appliquerPlanning(suite, cadenas, message, reset = false) {
+      if (ajoutEnCours || !planningDisponible) return;
+      const changements = creneaux.filter(c => suite[c] !== planning[c]);
+      const plat = id => id && id !== RESTES;
+      const lignes = changements.filter(c => plat(suite[c])).map(c => ({creneau:c, recette_id:suite[c]}));
+      const retraits = changements.filter(c => plat(planning[c]) && !plat(suite[c]));
+      bloquerPlanning(true);
+      etatPlanning.textContent = "Enregistrement…";
+      try {
+        // Une génération écrit les plats en un seul lot. Les restes ne sont jamais des identifiants.
+        if (lignes.length || retraits.length) {
+          const lecture = await db.from("planning_semaine").select("creneau,recette_id");
+          if (lecture.error) throw lecture.error;
+          const distant = Object.fromEntries(lecture.data.map(r => [r.creneau,r.recette_id]));
+          if (creneaux.some(c => distant[c] !== (plat(planning[c]) ? planning[c] : undefined))) {
+            etatPlanning.textContent = "Le planning a changé ailleurs. Actualise la page avant de continuer.";
+            return;
+          }
+          const table = db.from("planning_semaine");
+          const res = lignes.length ? await table.upsert(lignes, {onConflict:"creneau"})
+            : await table.delete().in("creneau", retraits);
+          if (res.error) throw res.error;
+        }
+        planning = suite;
+        verrous.clear();
+        cadenas.forEach(c => verrous.add(c));
+        if (reset) ingredientsMasquesListe.clear();
+        else for (const cle of ingredientsMasquesListe) {
+          if (changements.includes(cle.split("__")[0])) ingredientsMasquesListe.delete(cle);
+        }
+        etatPlanning.textContent = message;
+        sauverOptionsPlanning();
+        majBadgeListe();
+        if (!document.getElementById("vue-liste").classList.contains("hidden")) afficherListeCourses();
+      } catch {
+        etatPlanning.textContent = "Enregistrement non confirmé. Actualise la page pour vérifier le planning.";
+      } finally {
+        ajoutEnCours = false;
+        afficherPlanning();
+      }
+    }
 
     function actualiserCreneauxLibres() {
       const libres = JOURS.flatMap(jour => MOMENTS.map(moment => `${jour} - ${moment}`))
-        .filter(c => !planning[c]);
+        .filter(c => !planning[c] && !verrous.has(c));
       document.querySelectorAll(".ajout-planning").forEach(menu => {
         const recette = recettes.find(r => String(r.id) === menu.dataset.recette);
         const titre = libres.length ? "Ajouter au planning" : "Planning complet";
@@ -1063,7 +1254,7 @@
         menu.replaceChildren(new Option(titre, ""), ...libres.map(c => new Option(c, c)));
         menu.options[0].disabled = true;
         menu.selectedIndex = 0;
-        menu.disabled = ajoutEnCours || !libres.length;
+        menu.disabled = !planningDisponible || ajoutEnCours || !libres.length;
         const repas = Object.keys(planning).filter(c => planning[c] === recette.id);
         menu.nextElementSibling.textContent = repas.length ? "Prévu · " + repas.join(", ") : "";
       });
@@ -1072,12 +1263,9 @@
     async function ajouterAuPlanning(menu) {
       const creneau = menu.value;
       const recette = recettes.find(r => String(r.id) === menu.dataset.recette);
-      if (ajoutEnCours || !creneau || !recette || planning[creneau]) return;
-      ajoutEnCours = true;
-      actualiserCreneauxLibres();
+      if (!planningDisponible || ajoutEnCours || !creneau || !recette || planning[creneau] || verrous.has(creneau)) return;
+      bloquerPlanning(true);
       menu.nextElementSibling.textContent = "Ajout en cours…";
-      const controles = document.querySelectorAll("#vue-planning select, #vue-planning button");
-      controles.forEach(el => el.disabled = true);
       let erreur;
       try {
         // Un autre appareil a pu remplir ce créneau depuis le chargement.
@@ -1087,30 +1275,33 @@
         erreur = true;
       } finally {
         ajoutEnCours = false;
-        controles.forEach(el => el.disabled = false);
       }
       if (erreur) {
-        actualiserCreneauxLibres();
+        afficherPlanning();
         menu.nextElementSibling.textContent = erreur.code === "23505"
           ? "Créneau déjà pris. Actualise la page pour voir le planning."
           : "Ajout non confirmé. Vérifie ta connexion et actualise la page.";
         return;
       }
       planning[creneau] = recette.id;
+      verrous.add(creneau);
+      etatPlanning.textContent = "";
+      sauverOptionsPlanning();
       afficherPlanning();
       majBadgeListe();
       if (!document.getElementById("vue-liste").classList.contains("hidden")) afficherListeCourses();
     }
 
     function afficherPlanning() {
-      actualiserCreneauxLibres();
       const grille = document.getElementById("grille-planning");
 
-      const recettesTriees = recettes.map(r => {
-        const ings = normaliserIngredientsRecette(r.ingredients);
-        const nb = ings.filter(ing => Boolean(obtenirPromoSelectionnee(ing).promo)).length;
-        return { ...r, nb };
-      }).sort((a, b) => b.nb - a.nb);
+      const recettesTriees = recettesPlanning().sort((a,b) => b.taux - a.taux);
+      const repas = Object.values(planning);
+      const restes = repas.filter(id => id === RESTES).length;
+      const plats = repas.length - restes;
+      document.getElementById("bilan-planning").textContent =
+        `${plats} plat${plats > 1 ? "s" : ""} · ${restes} repas de restes · ${verrous.size} 🔒`;
+      document.getElementById("generer-semaine").textContent = plats ? "✨ Générer une nouvelle semaine" : "✨ Générer ma semaine";
 
       const aujourdHui = (new Date().getDay() + 6) % 7;
       grille.innerHTML = JOURS.map((jour, index) => `
@@ -1119,42 +1310,49 @@
           ${MOMENTS.map(moment => {
             const creneau = `${jour} - ${moment}`;
             const selectedId = planning[creneau] || "";
+            const plat = recettesTriees.find(r => r.id === selectedId);
             return `
               <div>
-                <label class="block text-xs font-medium text-slate-500 mb-1"><span class="sm:hidden">${moment === "Midi" ? "☀️" : "🌙"} </span>${moment}</label>
+                <label class="block text-xs font-medium text-slate-500 mb-1">
+                  <span class="sm:hidden">${moment === "Midi" ? "☀️" : "🌙"} </span>${moment}
+                  ${plat ? `<span class="float-right rounded-md px-2 text-xs font-semibold ${plat.taux ? 'text-emerald-800 bg-emerald-50' : 'text-slate-600 bg-slate-100'}">${Math.round(plat.taux*100)} % en promo</span>` : ''}
+                </label>
+                <div class="choix-repas">
                 <select aria-label="${creneau}" onchange="choisirRepas('${creneau}', this.value)" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
                   <option value="">-- Libre --</option>
+                  <option value="restes" ${selectedId === RESTES ? 'selected' : ''}>Restes</option>
                   ${recettesTriees.map(r => `
                     <option value="${r.id}" ${r.id === selectedId ? 'selected' : ''}>
-                      ${r.nb > 0 ? `🔥 (${r.nb} promo) ` : ''}${r.nom}
+                      ${r.nom}
                     </option>
                   `).join("")}
                 </select>
+                <button type="button" aria-label="Remplacer · ${creneau}" onclick="remplacerPlat('${creneau}')" ${verrous.has(creneau) ? 'data-protege' : ''}>↻</button>
+                <button type="button" aria-label="Verrouiller · ${creneau}" aria-pressed="${verrous.has(creneau)}" onclick="basculerVerrou('${creneau}')">${verrous.has(creneau) ? '🔒' : '🔓'}</button>
+                </div>
               </div>
             `;
           }).join("")}
         </div>
       `).join("");
+      bloquerPlanning(ajoutEnCours);
     }
 
-    async function choisirRepas(creneau, recetteId) {
-      if (!recetteId) {
-        delete planning[creneau];
-        await db.from("planning_semaine").delete().eq("creneau", creneau);
+    function choisirRepas(creneau, recetteId) {
+      const suite = {...planning};
+      const cadenas = new Set(verrous);
+      if (recetteId) {
+        suite[creneau] = recetteId === RESTES ? RESTES : recettes.find(r => String(r.id) === recetteId).id;
+        cadenas.add(creneau);
       } else {
-        planning[creneau] = recetteId;
-        await db.from("planning_semaine").upsert({ creneau, recette_id: recetteId }, { onConflict: "creneau" });
+        delete suite[creneau];
+        cadenas.delete(creneau);
       }
-      actualiserCreneauxLibres();
-      majBadgeListe();
+      return appliquerPlanning(suite, cadenas, recetteId ? "Choix protégé pour les prochaines générations." : "");
     }
 
-    async function viderPlanning() {
-      planning = {};
-      ingredientsMasquesListe.clear();
-      await db.from("planning_semaine").delete().neq("creneau", "");
-      afficherPlanning();
-      majBadgeListe();
+    function viderPlanning() {
+      return appliquerPlanning({}, new Set(), "Planning et cadenas réinitialisés.", true);
     }
 
     function mesureListe(texte) {
@@ -1187,6 +1385,7 @@
       const groupes = new Map();
 
       Object.entries(planning).forEach(([creneau, recetteId]) => {
+        if (recetteId === RESTES) return;
         const rec = recettes.find(r => r.id === recetteId);
         if (!rec) return;
         const ings = normaliserIngredientsRecette(rec.ingredients);
