@@ -2,6 +2,10 @@
 
 Reconstitution provisoire à partir du dépôt au commit `2c30c98`. Les priorités ci-dessous sont proposées. À comparer avec le fichier original du PC avant de fusionner les deux listes.
 
+## Accueil
+
+Après connexion, l’accueil affiche les repas du jour et du lendemain selon le planning hebdomadaire, les courses restantes et jusqu’à trois offres se terminant aujourd’hui ou dans les deux jours suivants. Une offre ouvre la recherche correspondante. Le dimanche, le lendemain correspond au lundi du planning actif. Le retour des courses hors connexion et le partage Keep restent prioritaires.
+
 ## Planning — historique local et variété
 
 Dans Planning, ouvrir « Historique des semaines », choisir une date dans la semaine à conserver et sélectionner « Archiver cette semaine » avant de générer le menu suivant. Le lundi identifie la semaine. Un remplacement nécessite confirmation. Les archives restent dans le stockage de ce navigateur, séparées par compte, sans synchronisation familiale. Effacer les données du site les supprime.

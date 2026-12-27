@@ -46,7 +46,7 @@
       #resume-mobile { font-size:12px; background:#ffffff24; padding:5px 9px; border-radius:20px; }
       header nav {
         position: fixed; inset:auto 0 0; z-index: 40; background:white;
-        display: grid !important; grid-template-columns: repeat(4,1fr);
+        display: grid !important; grid-template-columns: repeat(5,minmax(0,1fr));
         height:var(--nav); padding:6px 6px calc(6px + env(safe-area-inset-bottom)); gap:4px !important;
         border-top:1px solid #dce4ef; box-shadow:0 -3px 12px #1725540a;
       }
@@ -149,7 +149,10 @@
         <button id="deconnexion" type="button" onclick="deconnexion()">Déconnexion</button>
       </div>
       <nav class="flex flex-wrap gap-1.5 sm:gap-2">
-        <button type="button" onclick="basculerOnglet('promos')" id="tab-promos" class="tab-btn px-3 py-2 rounded-lg text-sm font-medium bg-white text-blue-900 shadow">
+        <button type="button" onclick="basculerOnglet('accueil')" id="tab-accueil" class="tab-btn px-3 py-2 rounded-lg text-sm font-medium bg-white text-blue-900 shadow">
+          <span class="icone">🏠</span> Accueil
+        </button>
+        <button type="button" onclick="basculerOnglet('promos')" id="tab-promos" class="tab-btn px-3 py-2 rounded-lg text-sm font-medium bg-blue-800 text-white hover:bg-blue-700">
           <span class="icone">🏷️</span> Promos
         </button>
         <button type="button" onclick="basculerOnglet('recettes')" id="tab-recettes" data-label="Recettes" class="tab-btn px-3 py-2 rounded-lg text-sm font-medium bg-blue-800 text-white hover:bg-blue-700">
@@ -167,8 +170,37 @@
 
   <main class="max-w-7xl mx-auto px-4 py-6">
 
+    <section id="vue-accueil" class="vue-onglet max-w-5xl mx-auto space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="text-xl sm:text-2xl font-bold text-blue-950 first-letter:uppercase" id="date-accueil"></h2>
+        <button class="text-sm font-semibold text-blue-700" onclick="basculerOnglet('recettes')">Mes recettes →</button>
+      </div>
+      <div class="grid md:grid-cols-3 gap-3">
+        <article class="md:col-span-2 rounded-2xl bg-white border border-slate-200 p-4 sm:p-5">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <h3 class="font-bold text-lg text-blue-950">Au menu</h3>
+            <button class="text-sm font-semibold text-blue-700" onclick="basculerOnglet('planning')">Voir le planning →</button>
+          </div>
+          <div id="menus-accueil" class="grid grid-cols-2 gap-3"></div>
+        </article>
+        <button onclick="basculerOnglet('liste')" class="rounded-2xl bg-blue-900 text-white text-left p-5 flex flex-col gap-2 hover:bg-blue-800">
+          <span class="text-blue-100 font-semibold">Liste de courses</span>
+          <strong id="reste-accueil" class="text-2xl">Chargement…</strong>
+          <progress id="progression-accueil" aria-label="Articles dans le panier" class="w-full h-2 accent-emerald-400"></progress>
+          <span class="text-sm font-semibold mt-auto pt-2">Ouvrir la liste →</span>
+        </button>
+      </div>
+      <article class="rounded-2xl bg-white border border-slate-200 p-4 sm:p-5">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="font-bold text-lg text-blue-950">Derniers jours</h3>
+          <button class="text-sm font-semibold text-blue-700" onclick="voirPromo('')">Toutes les promos →</button>
+        </div>
+        <div id="offres-accueil" class="mt-2 grid sm:grid-cols-3 gap-3"></div>
+      </article>
+    </section>
+
     <!-- ONGLET 1 : CATALOGUE DES PROMOS -->
-    <section id="vue-promos" class="vue-onglet">
+    <section id="vue-promos" class="vue-onglet hidden">
       <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 mb-6 flex flex-col md:flex-row gap-3">
         <input
           type="text"
@@ -390,6 +422,7 @@
     const JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
     const MOMENTS = ["Midi", "Soir"];
 
+    let catalogueIncomplet = true;
     let toutesLesPromos = [];
     let moteurPromos = null;
     let motsClesPromos = [];
@@ -546,10 +579,84 @@
     }
 
     const petitEcran = window.matchMedia("(max-width: 639px)");
+    function jourOffre(valeur) {
+      const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:T| |$)/.exec(valeur);
+      const fr = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/.exec(valeur);
+      if (!iso && !fr) return NaN;
+      const [an,mois,jour] = (iso ? iso.slice(1) : fr.slice(1).reverse()).map(Number);
+      const date = new Date(Date.UTC(an,mois-1,jour));
+      return date.getUTCMonth() === mois-1 && date.getUTCDate() === jour ? date.getTime() : NaN;
+    }
+
+    function afficherAccueil(date = new Date()) {
+      if (document.getElementById("vue-accueil").classList.contains("hidden")) return;
+      document.getElementById("date-accueil").textContent = date.toLocaleDateString("fr-FR",
+        {weekday:"long", day:"numeric", month:"long"});
+      document.getElementById("menus-accueil").innerHTML = ["Aujourd’hui","Demain"].map((titre,i) => {
+        const jour = JOURS[(date.getDay()+6+i)%7];
+        const plats = MOMENTS.map(moment => {
+          const id = planning[jour+" - "+moment];
+          const plat = !planningDisponible ? "Indisponible" : id === RESTES ? "Restes" :
+            id == null || id === "" ? "À prévoir" : recettes.find(r => r.id === id)?.nom || "Recette indisponible";
+          return `<dt class="mt-3 text-xs text-slate-500">${moment}</dt>
+            <dd class="font-semibold break-words">${echapperTexte(plat)}</dd>`;
+        }).join("");
+        return `<div class="min-w-0 rounded-xl p-3 ${i ? "bg-slate-50" : "bg-blue-50"}">
+          <h4 class="text-sm font-bold text-blue-800">${titre}</h4><dl>${plats}</dl></div>`;
+      }).join("");
+
+      const barre = document.getElementById("progression-accueil");
+      const badge = document.getElementById("badge-liste");
+      const nombre = Number(badge.textContent);
+      const total = Number(badge.dataset.total || 0);
+      barre.hidden = !total || !planningDisponible;
+      barre.max = total || 1;
+      barre.value = total - nombre;
+      document.getElementById("reste-accueil").textContent = !planningDisponible ? "Liste partielle" :
+        !total ? "Liste vide" : !nombre ? "Tout est dans le panier" :
+        nombre === 1 ? "1 article à acheter" : nombre+" articles à acheter";
+
+      // Comparer des jours calendaires sans décalage lié au changement d’heure.
+      const aujourdHui = Date.UTC(date.getFullYear(),date.getMonth(),date.getDate());
+      const delais = ["Fin aujourd’hui","Fin demain","Fin après-demain"];
+      const offres = toutesLesPromos.map(p => ({p, jours:(jourOffre(p.date_fin)-aujourdHui)/86400000}))
+        .filter(({p,jours}) => p.libelle_brut && delais[jours] && !(jourOffre(p.date_debut)>aujourdHui))
+        .sort((a,b) => a.jours-b.jours).slice(0,3);
+      const zone = document.getElementById("offres-accueil");
+      zone.replaceChildren();
+      if (!offres.length) zone.textContent = catalogueIncomplet ? "Catalogue incomplet. Actualise la page." :
+        "Aucune promotion ne se termine dans les trois prochains jours.";
+      for (const {p,jours} of offres) {
+        const bouton = document.createElement("button");
+        bouton.className = "text-left rounded-xl p-3 bg-slate-50 hover:bg-blue-50 break-words min-w-0";
+        bouton.innerHTML = `<span class="text-xs font-bold text-rose-700">${delais[jours]}</span>
+          <strong class="block my-1">${echapperTexte(p.libelle_brut)}</strong>
+          <span class="text-sm text-blue-800">${echapperTexte(p.prix_promo || "Voir l’offre")} →</span>`;
+        bouton.onclick = () => voirPromo(p.libelle_brut);
+        zone.append(bouton);
+      }
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && document.body.classList.contains("connecte")) afficherAccueil();
+    });
+
+    function programmerMinuit() {
+      const demain = new Date();
+      demain.setHours(24,0,0,0);
+      setTimeout(() => {
+        programmerMinuit();
+        if (document.body.classList.contains("connecte")) afficherAccueil();
+      }, demain.getTime() - Date.now() + 100);
+    }
+    programmerMinuit();
+
     function actualiserEntete() {
+      afficherAccueil();
       const vue = document.querySelector(".vue-onglet:not(.hidden)").id;
       const nb = Object.values(planning).filter(Boolean).length;
       const [titre, resume] = {
+        "vue-accueil": ["Accueil", "Ma famille"],
         "vue-promos": ["Promotions", "Remises immédiates"],
         "vue-recettes": ["Mes recettes", recettes.length + (recettes.length > 1 ? " plats" : " plat")],
         "vue-planning": ["Ma semaine", nb + " / 14 repas"],
@@ -638,7 +745,9 @@
         db.from("planning_semaine").select("*")
       ]);
 
+      catalogueIncomplet = !!(res1.error || res2.error);
       if (res1.error) {
+        afficherAccueil();
         document.getElementById("compteur-promos").textContent = "Erreur Supabase : " + res1.error.message;
         return;
       }
@@ -1870,7 +1979,10 @@
     function majBadgeListe() {
       document.getElementById("vider-promos").disabled = promosManuelles.length === 0;
       if (promosManuelles.length) document.getElementById("confirmation-promos").textContent = "";
-      document.getElementById("badge-liste").textContent = construireItemsListe(false).filter(aAcheter).length;
+      const items = construireItemsListe(false);
+      const badge = document.getElementById("badge-liste");
+      badge.dataset.total = items.length;
+      badge.textContent = items.filter(aAcheter).length;
       actualiserEntete();
     }
 
@@ -2119,7 +2231,7 @@
       }
     });
 
-    document.getElementById("tab-promos").setAttribute("aria-current","page");
+    document.getElementById("tab-accueil").setAttribute("aria-current","page");
     const retourSite = "https://chdoudou.github.io/carrefour-planner/";
     const etatConnexion = document.getElementById("etat-connexion");
     const boutonGoogle = document.getElementById("google");
