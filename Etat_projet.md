@@ -2,6 +2,12 @@
 
 Reconstitution provisoire à partir du dépôt au commit `2c30c98`. Les priorités ci-dessous sont proposées. À comparer avec le fichier original du PC avant de fusionner les deux listes.
 
+## Planning — historique local et variété
+
+Dans Planning, ouvrir « Historique des semaines », choisir une date dans la semaine à conserver et sélectionner « Archiver cette semaine » avant de générer le menu suivant. Le lundi identifie la semaine. Un remplacement nécessite confirmation. Les archives restent dans le stockage de ce navigateur, séparées par compte, sans synchronisation familiale. Effacer les données du site les supprime.
+
+La génération et le remplacement de plats privilégient les recettes absentes des deux dernières semaines archivées, puis celles de la semaine la moins récente. Les promotions départagent les recettes de même priorité si cette option est active. La préférence de variété est désactivable sur cet appareil.
+
 ## Mode courses — changements locaux
 
 - **Quantités.** Les recettes du planning additionnent les unités compatibles. Le regroupement couvre aussi les gousses, tranches, sachets, boîtes et paquets de même unité. Les articles libres restent du texte.

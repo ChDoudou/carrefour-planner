@@ -294,6 +294,15 @@
             <label><input id="repeter-plats" type="checkbox">Répéter des plats si les recettes manquent</label>
             <p class="text-xs text-slate-600 mb-3">Les réglages s’appliquent à la prochaine génération. Le planning, les cadenas et les réglages sont partagés en famille.</p>
           </div>
+          <label><input id="varier" type="checkbox" checked>Favoriser les plats absents des deux dernières semaines archivées</label>
+          <details id="historique" class="mb-3 rounded-lg bg-blue-50 p-3">
+            <summary class="cursor-pointer font-semibold text-blue-900">Historique des semaines <span id="nb-archives"></span></summary>
+            <p class="my-2 text-slate-600">Avant de générer un nouveau menu, enregistre celui qui se termine. Le planning et les courses restent inchangés. Historique réservé à ton compte sur cet appareil.</p>
+            <label>Semaine du <input id="lundi-archive" type="date" class="min-w-0 rounded border p-1"></label>
+            <button type="button" id="archiver" class="my-2 rounded-lg bg-white border border-blue-200 px-3 py-2 font-semibold text-blue-800">Archiver cette semaine</button>
+            <p role="status" id="etat-archives"></p>
+            <div id="archives"></div>
+          </details>
           <button type="button" id="generer-semaine" class="w-full rounded-lg bg-blue-700 text-white font-semibold px-3 py-2.5 disabled:opacity-50" onclick="genererSemaine()" disabled>✨ Générer ma semaine</button>
           <p class="mt-2 text-xs text-slate-600">Les cadenas protègent tes choix. Les restes n’ajoutent rien aux courses.</p>
           <p id="bilan-planning" class="mt-2 font-semibold text-blue-900"></p>
@@ -1383,11 +1392,124 @@
       });
     }
 
+    const dateArchive = document.getElementById("lundi-archive");
+    const etatArchives = document.getElementById("etat-archives");
+    const varier = document.getElementById("varier");
+    const cleArchives = () => "planner_semaines_" + compteActif;
+    let semaines = {};
+
+    function lundiLocal(date) {
+      date.setDate(date.getDate() - (date.getDay()+6)%7);
+      return [date.getFullYear(), date.getMonth()+1, date.getDate()]
+        .map(n => String(n).padStart(2,"0")).join("-");
+    }
+
+    function afficherArchives() {
+      const zone = document.getElementById("archives");
+      zone.replaceChildren();
+      const dates = Object.keys(semaines).sort().reverse();
+      document.getElementById("nb-archives").textContent = "(" + dates.length + ")";
+      for (const date of dates) {
+        const fiche = document.createElement("details");
+        fiche.className = "border-t border-blue-200 mt-2";
+        const titre = document.createElement("summary");
+        titre.className = "cursor-pointer py-3 font-medium";
+        titre.textContent = "Semaine du " + new Date(date+"T12:00").toLocaleDateString("fr-FR");
+        fiche.append(titre);
+        for (const repas of semaines[date]) {
+          const ligne = document.createElement("p");
+          ligne.className = "py-1 break-words";
+          ligne.textContent = repas.creneau + " · " + repas.nom;
+          fiche.append(ligne);
+        }
+        const retirer = document.createElement("button");
+        retirer.type = "button";
+        retirer.className = "text-red-700 py-2";
+        retirer.textContent = "Supprimer cette archive";
+        retirer.onclick = () => {
+          if (confirm("Supprimer cette semaine de l’historique ?")) modifierArchive(date, null);
+        };
+        fiche.append(retirer);
+        zone.append(fiche);
+      }
+    }
+
+    function chargerArchives() {
+      try {
+        const donnees = JSON.parse(localStorage.getItem(cleArchives()) || "{}");
+        semaines = donnees.semaines || {};
+        varier.checked = donnees.varier !== false;
+        afficherArchives();
+        return true;
+      } catch {
+        etatArchives.textContent = "Impossible de lire l’historique sur cet appareil.";
+        return false;
+      }
+    }
+
+    function modifierArchive(date, repas) {
+      if (!compteActif || sortie) return;
+      const preference = varier.checked;
+      if (!chargerArchives()) return;
+      const suite = {...semaines};
+      if (repas) {
+        if (suite[date] && !confirm("Remplacer le menu déjà archivé pour cette semaine ?")) return;
+        suite[date] = repas;
+      } else if (date) delete suite[date];
+      try {
+        localStorage.setItem(cleArchives(), JSON.stringify({semaines:suite, varier:preference}));
+      } catch {
+        etatArchives.textContent = "Modification non enregistrée. Vérifie le stockage de cet appareil.";
+        return;
+      }
+      semaines = suite;
+      varier.checked = preference;
+      afficherArchives();
+      etatArchives.textContent = repas ? "Semaine archivée." : date ? "Archive supprimée." : "";
+    }
+
+    varier.onchange = () => modifierArchive(null, null);
+    dateArchive.onchange = () => {
+      if (dateArchive.value) dateArchive.value = lundiLocal(new Date(dateArchive.value+"T12:00"));
+    };
+    document.getElementById("archiver").onclick = () => {
+      if (!planningDisponible || ajoutEnCours) {
+        etatArchives.textContent = "Attends que le planning soit disponible.";
+        return;
+      }
+      if (!dateArchive.value || dateArchive.value > lundiLocal(new Date())) {
+        etatArchives.textContent = "Choisis une semaine passée ou en cours.";
+        return;
+      }
+      const repas = creneaux.filter(c => planning[c] != null && planning[c] !== "").map(creneau => {
+        const id = planning[creneau];
+        const nom = id === RESTES ? "Restes" : recettes.find(r => r.id === id)?.nom || "Recette indisponible";
+        return {creneau, id, nom};
+      });
+      if (!repas.length) {
+        etatArchives.textContent = "Le planning est vide.";
+        return;
+      }
+      modifierArchive(dateArchive.value, repas);
+    };
+
+    // Les plats récents restent disponibles si le choix est limité.
+    function prioritesRecentes() {
+      const rang = new Map();
+      if (varier.checked) {
+        Object.keys(semaines).sort().slice(-2).forEach((date,i) => {
+          for (const {id} of semaines[date]) if (id !== RESTES) rang.set(id,i+1);
+        });
+      }
+      return rang;
+    }
+
     function proposerPlats() {
       const promos = document.getElementById("priorite-promos").checked;
+      const rang = prioritesRecentes();
       return recettesPlanning().map(r => ({
-        ...r, score: Math.random() * 0.35 + (promos ? r.taux : 0)
-      })).sort((a,b) => b.score - a.score).map(r => r.id);
+        ...r, recent: rang.get(r.id) || 0, score: Math.random() * 0.35 + (promos ? r.taux : 0)
+      })).sort((a,b) => a.recent - b.recent || b.score - a.score).map(r => r.id);
     }
 
     function remplacerPlat(c) {
@@ -1420,6 +1542,7 @@
         } else aRemplir.push(c);
       });
       const choix = proposerPlats();
+      const rang = prioritesRecentes();
       const utilises = new Set(Object.entries(suite).filter(([c]) => !aRemplir.includes(c)).map(([,id]) => id));
       const disponibles = choix.filter(id => !utilises.has(id));
       // Servir les créneaux déjà remplis en premier pour ne perdre aucun repas.
@@ -1427,7 +1550,7 @@
       let manquants = 0;
       let tour = 0;
       for (const c of aRemplir) {
-        const index = disponibles.findIndex(id => id !== planning[c]);
+        const index = disponibles.findIndex(id => id !== planning[c] && rang.get(id) === rang.get(disponibles[0]));
         let id = disponibles.splice(Math.max(0,index),1)[0];
         if (id == null && document.getElementById("repeter-plats").checked) id = choix[tour++ % choix.length];
         if (id != null) suite[c] = id;
@@ -2363,6 +2486,11 @@
           return;
         }
         compteActif = utilisateur;
+        dateArchive.value = lundiLocal(new Date());
+        chargerArchives();
+        window.addEventListener("storage", event => {
+          if (event.key === cleArchives()) chargerArchives();
+        });
         db.auth.onAuthStateChange((event, session) => {
           if (event === "SIGNED_OUT" || (session && session.user.id !== utilisateur)) {
             effacerDonneesFamiliales();
