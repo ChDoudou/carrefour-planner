@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1e3a8a">
+<title>Mode courses · Carrefour Planner</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#172554;font:16px/1.45 system-ui,sans-serif}
+header{background:#1e3a8a;color:white;position:sticky;top:0;padding:12px 16px}
+main,.barre{max-width:680px;margin:auto}.barre,form,summary{display:flex;align-items:center;justify-content:space-between;gap:8px}
+main{padding:14px 12px 40px}h1{font-size:21px;margin:0}h2,summary{font-size:16px;margin:0;padding:12px;color:#1e40af;font-weight:700}
+section,details,form{background:white;border:1px solid #dce4ef;border-radius:14px;margin-bottom:12px}
+label{display:flex;align-items:center;gap:14px;padding:14px 12px;border-top:1px solid #e2e8f0;cursor:pointer;overflow-wrap:anywhere}
+input[type=checkbox]{flex:none;width:24px;height:24px;accent-color:#15803d}
+button,input{font:inherit;min-height:44px;border-radius:9px;padding:8px}
+button{color:white;background:#1d4ed8;border:none;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5}header button{background:transparent;font-size:13px;color:#fde68a}
+form{padding:10px}form input{min-width:0;flex:1;border:1px solid #94a3b8}
+small{display:block;color:#9f1239;margin-top:3px}progress{width:100%;accent-color:#059669}
+#fin{width:100%}#compte{padding:14px;font-weight:700}#info,#date{font-size:14px}
+#date{color:#475569}summary{cursor:pointer;color:#166534}#panier span{text-decoration:line-through}
+</style>
+</head>
+<body>
+<header><div class="barre"><h1>Mode courses</h1><button id="retour">Hors connexion · Réessayer</button></div></header>
+<main>
+<p id="info" role="status">Ouvre une première fois ta liste avec du réseau sur ce téléphone.</p>
+<div id="liste" hidden>
+<section id="compte"><div id="total"></div><progress id="barre" aria-label="Articles cochés"></progress></section>
+<p id="date"></p>
+<div id="rayons"></div>
+<details id="achetes"><summary id="resume"></summary><div id="panier"></div></details>
+<form id="ajout"><input id="nom" maxlength="160" placeholder="Ajouter un article libre" aria-label="Article libre" required><button>Ajouter</button></form>
+<button id="fin">Terminer les courses</button>
+</div>
+</main>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const attente = "carrefour_attente";
+const cle = "carrefour_courses_v1";
+const lire = nom => JSON.parse(localStorage.getItem(nom) || "null");
+let lignes = [], proprietaire;
+function afficher() {
+  const copie = lire(cle);
+  el("liste").hidden = true;
+  el("rayons").replaceChildren();
+  el("panier").replaceChildren();
+  if (!copie || !copie.uid || (proprietaire && copie.uid !== proprietaire)) {
+    el("info").textContent = "Reconnecte-toi en ligne pour préparer ta liste sur ce téléphone.";
+    return;
+  }
+  proprietaire = copie.uid;
+  // La file des modifications est également relue au redémarrage.
+  const changements = lire(attente) || {};
+  const items = new Map(copie.items.map(it => [it.id,it]));
+  for (const [k,v] of Object.entries(changements)) {
+    if (k.startsWith("libre:") && v && !items.has(k)) items.set(k,{id:k,texte:v,rayon:"Articles libres"});
+    if ((k.startsWith("libre:") || k.startsWith("promo:")) && v === null) items.delete(k);
+  }
+  lignes = [...items.values()];
+  const groupes = new Map();
+  let n = 0;
+  for (const it of lignes) {
+    const k = "panier:"+it.id;
+    if (Object.hasOwn(changements,k)) it.pris = !!changements[k];
+    const label = document.createElement("label");
+    const champ = document.createElement("input");
+    champ.type = "checkbox";
+    champ.checked = !!it.pris;
+    champ.onchange = () => enregistrer({[k]:champ.checked || null});
+    const texte = document.createElement("span");
+    texte.textContent = it.texte;
+    label.append(champ,texte);
+    if (it.pris) {
+      n++;
+      el("panier").append(label);
+      continue;
+    }
+    for (const offre of it.offres || []) {
+      const detail = document.createElement("small");
+      detail.textContent = offre;
+      texte.append(detail);
+    }
+    if (!groupes.has(it.rayon)) {
+      const bloc = document.createElement("section");
+      const titre = document.createElement("h2");
+      titre.textContent = it.rayon;
+      bloc.append(titre);
+      groupes.set(it.rayon,bloc);
+      el("rayons").append(bloc);
+    }
+    groupes.get(it.rayon).append(label);
+  }
+  el("info").textContent = Object.keys(changements).length
+    ? "Modifications sur ce téléphone · Envoi au retour du réseau"
+    : "Liste enregistrée sur ce téléphone";
+  el("date").textContent = "Copie du "+new Date(copie.date).toLocaleString("fr-FR")+" · Vérifie les dates des promotions.";
+  el("total").textContent = "Reste à acheter : "+(lignes.length-n)+" · "+n+" sur "+lignes.length;
+  el("barre").max = lignes.length || 1;
+  el("barre").value = n;
+  el("achetes").hidden = !n;
+  el("resume").textContent = "Déjà dans le panier ("+n+")";
+  el("fin").disabled = !n;
+  el("liste").hidden = false;
+}
+function enregistrer(modifs) {
+  try {
+    if (lire(cle)?.uid !== proprietaire) { afficher(); return false; }
+    localStorage.setItem(attente, JSON.stringify({...lire(attente), ...modifs}));
+    afficher();
+    return true;
+  } catch {
+    afficher();
+    el("info").textContent = "Stockage indisponible. Modification non enregistrée.";
+    return false;
+  }
+}
+el("ajout").onsubmit = e => {
+  e.preventDefault();
+  const nom = el("nom").value.trim().replace(/\s+/g," ");
+  if (!nom) return;
+  const id = "libre:"+nom.toLowerCase();
+  if (lignes.some(it => it.id === id)) {
+    el("info").textContent = "Déjà dans les articles libres.";
+    return;
+  }
+  if (enregistrer({[id]:nom})) el("nom").value = "";
+};
+el("fin").onclick = () => {
+  if (!confirm("Retirer les articles libres et promotions cochés et effacer les coches ? Le planning et le placard seront conservés.")) return;
+  const modifs = {};
+  for (const it of lignes.filter(it => it.pris)) {
+    modifs["panier:"+it.id] = null;
+    if (it.id.startsWith("libre:") || it.id.startsWith("promo:")) modifs[it.id] = null;
+  }
+  enregistrer(modifs);
+};
+function revenir() {
+  sessionStorage.setItem("planner_retour_liste","1");
+  location.replace(new URL("./", location.href));
+}
+el("retour").onclick = revenir;
+window.addEventListener("online", revenir);
+window.addEventListener("storage", e => {
+  if (!e.key || [cle,attente].includes(e.key)) afficher();
+});
+window.addEventListener("pageshow", afficher);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && navigator.onLine) revenir();
+});
+afficher();
+</script>
+</body>
+</html>

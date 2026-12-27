@@ -15,6 +15,10 @@
       background-color: #fff;
       color: #1e293b;
     }
+    #synchro::before { content:""; display:inline-block; width:9px; height:9px; margin-right:6px; border-radius:50%; background:#93c5fd; }
+    #synchro[data-etat="ok"]::before { background:#4ade80; }
+    #synchro[data-etat="hors-ligne"]::before { background:#fbbf24; }
+    #synchro[data-etat="erreur"]::before { background:#f87171; }
     body:not(.connecte) > :is(header,main), body.connecte > #connexion { display:none !important; }
     #deconnexion { min-height:44px; padding:0 6px; color:white; font-size:12px; }
     @media(max-width:639px) {
@@ -315,6 +319,7 @@
             </button>
           </div>
         </div>
+        <p id="erreur-copie-locale" hidden role="alert" class="text-sm text-red-800">Liste hors connexion indisponible. Vérifie le stockage du navigateur.</p>
         <p id="bilan-keep" role="status" class="empty:hidden mb-3 rounded-xl bg-blue-50 text-blue-900 p-3 text-sm"></p>
         <p id="etat-copie" role="status" class="text-sm text-slate-700 empty:hidden mb-3"></p>
         <div id="copie-manuelle" hidden class="mb-4">
@@ -1954,13 +1959,17 @@
     }
 
     async function deconnexion() {
+      if (localStorage.getItem(attente) && !confirm("Des modifications sont en attente. Se déconnecter les effacera de ce téléphone. Continuer ?")) return;
+      sortie = true;
       fermerEspace("Déconnexion…");
       boutonGoogle.disabled = true;
       try {
         const {error} = await db.auth.signOut({scope:"local"});
         if (error) throw error;
+        effacerDonneesFamiliales();
         location.replace(location.pathname);
       } catch {
+        sortie = false;
         fermerEspace("Déconnexion non confirmée. Vérifie ta connexion et réessaie.", true);
       }
     }
@@ -1968,6 +1977,56 @@
     // Une entrée par élément pour que deux appareils puissent modifier des listes différentes
     // ou ajouter deux articles en même temps. null mémorise un retrait.
     const suivi = document.getElementById("synchro");
+    const cleCourses = "carrefour_courses_v1";
+    let compteActif, copiePrete = false, horsReseau = false, sortie = false;
+    const etatReseau = (etat, texte) => {
+      suivi.dataset.etat = etat;
+      suivi.textContent = texte;
+    };
+
+    // Cette copie suffit à reconstruire la liste sans charger les recettes ou le catalogue.
+    function memoriserCourses() {
+      if (!compteActif || !copiePrete || sortie) return;
+      try {
+        const items = construireItemsListe(true).map(it => {
+          const offres = it.source === "libre"
+            ? offresArticle(it.texte).map(p => [p.libelle_brut,p.type_remise,p.prix_promo,p.date_fin].filter(Boolean).join(" · "))
+            : [[it.badge,it.prix].filter(Boolean).join(" · ")].filter(Boolean);
+          return {id:identifiantCourse(it), texte:it.texte, rayon:it.rayon, offres, pris:!aAcheter(it)};
+        });
+        localStorage.setItem(cleCourses, JSON.stringify({uid:compteActif,date:Date.now(),items}));
+        document.getElementById("erreur-copie-locale").hidden = true;
+      } catch {
+        document.getElementById("erreur-copie-locale").hidden = false;
+      }
+    }
+
+    const cleReconnexion = "carrefour_reconnexion";
+    function effacerDonneesFamiliales({garderPartage = false} = {}) {
+      sortie = true;
+      clearTimeout(delaiSync);
+      const cles = [cleCourses, cleReconnexion, attente, reprise, stockageArticles, clePlanning,
+        "carrefour_liste", "carrefour_panier"];
+      for (const nom of Object.keys(localStorage)) {
+        if (cles.includes(nom) || nom.startsWith("carrefour_source_")) localStorage.removeItem(nom);
+      }
+      sessionStorage.removeItem("planner_retour_liste");
+      if (!garderPartage) {
+        sessionStorage.removeItem(partageEnAttente);
+        if ("caches" in window) caches.delete("planner-partages-v1").catch(() => {});
+      }
+    }
+
+    function ouvrirSecours() {
+      if (!navigator.serviceWorker?.controller || !localStorage.getItem(cleCourses)) return false;
+      location.replace("./courses-hors-ligne.html");
+      return true;
+    }
+
+    function indiquerCoupure() {
+      horsReseau = true;
+      etatReseau("hors-ligne", "Hors connexion · Réessayer");
+    }
     const attente = "carrefour_attente";
     const reprise = "carrefour_reprise";
     let reference, envoi = false, relancer = false, delaiSync;
@@ -1988,7 +2047,7 @@
     }
 
     function signalerModification() {
-      if (!reference) return;
+      if (!reference || sortie) return;
       try {
         const actuel = instantane();
         const patch = JSON.parse(localStorage.getItem(attente) || "{}");
@@ -1997,7 +2056,9 @@
         }
         localStorage.setItem(attente, JSON.stringify(patch));
         reference = actuel;
-        suivi.textContent = "Synchronisation…";
+        memoriserCourses();
+        if (horsReseau) return;
+        etatReseau("envoi","Synchronisation…");
         clearTimeout(delaiSync);
         delaiSync = setTimeout(synchroniser, 120);
       } catch { suivi.textContent = "Stockage local indisponible"; }
@@ -2038,6 +2099,7 @@
       }
       reference = instantane();
       if (avant === JSON.stringify([reference, recettes, planning])) return;
+      memoriserCourses();
       localStorage.setItem(stockageArticles, JSON.stringify(articles));
       localStorage.setItem("carrefour_panier", JSON.stringify([...coches]));
       localStorage.setItem("carrefour_liste", JSON.stringify(promos));
@@ -2051,12 +2113,15 @@
     }
 
     async function synchroniser() {
-      if (!reference) return;
+      if (!reference || sortie) return;
+      if (horsReseau && !navigator.onLine) { indiquerCoupure(); return; }
+      horsReseau = false;
       if (envoi || ajoutEnCours) { relancer = true; return; }
       envoi = true;
       relancer = false;
       try {
         const depart = reference;
+        if (suivi.dataset.etat !== "ok") etatReseau("envoi","Synchronisation…");
         const brut = localStorage.getItem(attente);
         const changements = JSON.parse(brut || "{}");
         const amorce = localStorage.getItem(reprise) ? {} : {...depart};
@@ -2067,17 +2132,23 @@
           }
         }
         const {data,error} = await db.rpc("synchroniser_famille", {amorce, changements});
+        if (sortie) return;
         if (error || !data?.etat || !data.repas || !Array.isArray(data.recettes)) throw Error();
         if (depart !== reference || ajoutEnCours || brut !== localStorage.getItem(attente)) {
           relancer = true;
           return;
         }
         if (!localStorage.getItem(reprise)) localStorage.setItem(reprise, JSON.stringify(depart));
+        const premiere = !copiePrete;
         recevoirFamille(data);
+        copiePrete = true;
+        if (premiere || brut) memoriserCourses();
         localStorage.removeItem(attente);
-        suivi.textContent = "Synchronisé";
+        if (horsReseau) indiquerCoupure();
+        else etatReseau("ok","Synchronisé");
       } catch {
-        suivi.textContent = "Synchro en attente · Réessayer";
+        if (horsReseau) indiquerCoupure();
+        else etatReseau("erreur","Synchro en attente · Réessayer");
       } finally {
         envoi = false;
         if (relancer) setTimeout(synchroniser, 300);
@@ -2093,7 +2164,14 @@
       }
       reference = instantane();
       const actualiser = () => { if (!document.hidden) synchroniser(); };
+      window.addEventListener("offline", indiquerCoupure);
       window.addEventListener("online", actualiser);
+      window.addEventListener("storage", event => {
+        if (event.key === cleCourses && event.newValue === null) {
+          sortie = true;
+          fermerEspace("Session fermée.");
+        }
+      });
       window.addEventListener("focus", actualiser);
       document.addEventListener("visibilitychange", actualiser);
       setInterval(actualiser, 15000);
@@ -2142,7 +2220,7 @@
       if (!id) return;
       basculerOnglet("liste");
       window.scrollTo(0,0);
-      if (!planningDisponible || !reference || suivi.textContent !== "Synchronisé") {
+      if (!planningDisponible || !reference || suivi.dataset.etat !== "ok") {
         bilanKeep.textContent = "Import en attente. Actualise la page une fois la connexion rétablie.";
         return;
       }
@@ -2184,10 +2262,18 @@
     async function ouvrirEspace() {
       const retourErreur = /(?:[?#&])error(?:_code)?=/.test(location.search + location.hash);
       try {
+        if ((!navigator.onLine || !db) && !location.hash && ouvrirSecours()) return;
         const {data,error} = await db.auth.getSession();
         if (retourErreur) history.replaceState(null,"",location.pathname);
         if (error) throw error;
         if (!data.session) {
+          const copie = JSON.parse(localStorage.getItem(cleCourses) || "null");
+          if (copie) {
+            // Une expiration de session ne doit pas annuler les achats hors ligne.
+            const modifications = localStorage.getItem(attente);
+            effacerDonneesFamiliales({garderPartage:true});
+            if (modifications) localStorage.setItem(cleReconnexion, JSON.stringify({uid:copie.uid, modifications}));
+          }
           fermerEspace(retourErreur ? "Connexion refusée ou annulée. Utilise un compte Google de la famille." :
             "Utilise ton compte Google pour retrouver les recettes et le planning de la famille.");
           return;
@@ -2195,22 +2281,44 @@
         const acces = await db.rpc("acces_familial");
         if (acces.error) throw acces.error;
         if (acces.data !== true) {
+          effacerDonneesFamiliales();
           fermerEspace("Ce compte n’a pas accès à cet espace familial. Choisis un autre compte.");
           return;
         }
         const utilisateur = data.session.user.id;
+        const repriseCompte = JSON.parse(localStorage.getItem(cleReconnexion) || "null");
+        if (repriseCompte?.uid === utilisateur) {
+          localStorage.setItem(attente, repriseCompte.modifications);
+          sessionStorage.setItem("planner_retour_liste","1");
+        }
+        localStorage.removeItem(cleReconnexion);
+        const ancienneCopie = JSON.parse(localStorage.getItem(cleCourses) || "null");
+        if (ancienneCopie && ancienneCopie.uid !== utilisateur) {
+          effacerDonneesFamiliales();
+          location.replace(location.pathname);
+          return;
+        }
+        compteActif = utilisateur;
         db.auth.onAuthStateChange((event, session) => {
           if (event === "SIGNED_OUT" || (session && session.user.id !== utilisateur)) {
+            effacerDonneesFamiliales();
             document.body.classList.remove("connecte");
             location.replace(location.pathname);
           }
         });
         await initialiser();
         if (planningDisponible) await demarrerSynchro();
+        else if (ouvrirSecours()) return;
         else suivi.textContent = "Actualise la page";
+        if (!copiePrete && localStorage.getItem(attente) && ouvrirSecours()) return;
+        if (sessionStorage.getItem("planner_retour_liste")) {
+          sessionStorage.removeItem("planner_retour_liste");
+          basculerOnglet("liste");
+        }
         document.body.classList.add("connecte");
         await importerPartage();
-      } catch {
+      } catch (e) {
+        if ((!navigator.onLine || e instanceof TypeError || e?.status === 0) && ouvrirSecours()) return;
         fermerEspace("Impossible de vérifier l’accès. Vérifie ta connexion et réessaie.", true);
       }
     }
