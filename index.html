@@ -87,6 +87,8 @@
       #grille-planning label { margin:0 0 4px; font-size:13px; }
       #vue-liste { padding-bottom:64px; }
       #copier-liste { position:fixed; bottom:var(--nav); left:0; width:100%; z-index:25; border:8px solid white; border-radius:16px; height:60px; padding:0; box-shadow:0 0 0 4px white; }
+      #vue-liste:has([data-annulation]) #copier-liste { width:calc(100% - 112px); }
+      #vue-liste:has([data-annulation]) .copie-longue { display:none; }
       #etat-copie:not(:empty) { position:fixed; bottom:calc(var(--nav) + 64px); left:8px; right:8px; background:#172554; color:white; padding:10px; border-radius:10px; z-index:26; margin:0; }
       #vue-liste:has(#copie-manuelle:not([hidden])) #etat-copie { position:static; margin-bottom:8px; }
       #vider-promos { width:100%; margin-top:10px; }
@@ -312,7 +314,7 @@
           </div>
           <div class="flex gap-2">
             <button id="copier-liste" type="button" onclick="copierListe()" class="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm">
-              📋 Copier pour Google Keep
+              📋 Copier<span class="copie-longue"> pour Google Keep</span>
             </button>
             <button id="vider-promos" type="button" disabled onclick="viderPromosManuelles()" class="bg-slate-200 enabled:hover:bg-slate-300 disabled:opacity-50 disabled:cursor-not-allowed text-slate-700 px-3 py-2 rounded-lg text-xs">
               Vider promos ajoutées
@@ -334,6 +336,7 @@
           <progress id="progression" class="w-full h-3 accent-emerald-600" aria-label="Articles dans le panier"></progress>
           <p class="text-xs text-slate-600 mt-1">Liste partagée en famille</p>
         </div>
+        <div id="preferences-courses" data-navigation></div>
         <div id="outils-courses" class="mb-4 rounded-xl border border-slate-200 bg-white p-3">
           <label for="article-libre" class="block mb-2 font-semibold text-sm text-slate-800">Ajouter un article libre</label>
           <form id="ajout-libre" class="flex gap-2">
@@ -362,6 +365,7 @@
     <button class="mobile-seul" hidden id="haut-page" aria-label="Retour en haut" onclick="window.scrollTo(0,0)">↑</button>
   </main>
 
+  <script src="./outils-courses.js"></script>
   <script>
     // --- CONFIGURATION SUPABASE ---
     const SUPABASE_URL = "https://jgpsmhhkjzofynbdbqib.supabase.co";
@@ -408,6 +412,44 @@
       delaiArticles = setTimeout(() => { etatArticles.textContent = ""; }, 4000);
     }
 
+    const outils = creerOutilsCourses(afficherListeCourses);
+
+    // Inverser seulement les clés touchées, même après une synchronisation familiale.
+    function memoriserAction(avant) {
+      const apres = instantane();
+      const different = (a,b) => JSON.stringify(a) !== JSON.stringify(b);
+      const cles = [...new Set([...Object.keys(avant), ...Object.keys(apres)])]
+        .filter(k => /^(panier|promo|libre|placard):/.test(k) && different(avant[k], apres[k]));
+      if (!cles.length) return;
+      outils.retenir(() => {
+        const maintenant = instantane();
+        if (cles.some(k => different(maintenant[k], apres[k]))) return false;
+        for (const k of cles) {
+          const id = k.slice(k.indexOf(":")+1);
+          const valeur = avant[k];
+          if (k.startsWith("panier:")) {
+            if (valeur) coches.add(id);
+            else coches.delete(id);
+          } else if (k.startsWith("promo:")) {
+            promosManuelles = promosManuelles.filter(p => String(p.id) !== id);
+            if (valeur) promosManuelles.push(valeur);
+          } else {
+            const libre = k.startsWith("libre:");
+            const champ = libre ? "libres" : "placard";
+            articles[champ] = articles[champ].filter(n => (libre ? n.toLowerCase() : cleRecherche(n)) !== id);
+            if (valeur) articles[champ].push(valeur);
+          }
+        }
+        localStorage.setItem(stockageArticles, JSON.stringify(articles));
+        localStorage.setItem("carrefour_liste", JSON.stringify(promosManuelles));
+        enregistrerPanier();
+        if (cles.some(k => k.startsWith("promo:"))) filtrerPromos();
+        messageArticles("");
+        document.getElementById("confirmation-promos").textContent = "";
+        return true;
+      });
+    }
+
     function enregistrerArticles(suivants, message) {
       try {
         localStorage.setItem(stockageArticles, JSON.stringify(suivants));
@@ -415,7 +457,9 @@
         etatArticles.textContent = "Modification non enregistrée. Vérifie le stockage de ce navigateur.";
         return false;
       }
+      const avant = instantane();
       articles = suivants;
+      memoriserAction(avant);
       signalerModification();
       majBadgeListe();
       afficherListeCourses();
@@ -479,7 +523,11 @@
     let ingredientEnEdition = null;
     let recetteEnCoursEditionId = null;
 
-    function basculerMasquerItemListe(cle) {
+    function basculerMasquerItemListe(cle, annulation = false) {
+      if (!annulation) outils.retenir(() => {
+        basculerMasquerItemListe(cle, true);
+        return true;
+      });
       for (const id of cle.split("|")) {
         if (ingredientsMasquesListe.has(id)) ingredientsMasquesListe.delete(id);
         else ingredientsMasquesListe.add(id);
@@ -540,6 +588,7 @@
       document.querySelectorAll(".vue-onglet").forEach(el => el.classList.add("hidden"));
       const cible = document.getElementById("vue-" + onglet);
       if (cible) cible.classList.remove("hidden");
+      outils.activer(onglet === "liste");
 
       document.querySelectorAll(".tab-btn").forEach(btn => {
         btn.removeAttribute("aria-current");
@@ -758,10 +807,12 @@
     function basculerPromoById(id) {
       const promo = toutesLesPromos.find(p => String(p.id) === String(id)) || promosManuelles.find(p => String(p.id) === String(id));
       if (!promo) return;
+      const avant = instantane();
       const idx = promosManuelles.findIndex(item => String(item.id) === String(id));
       if (idx >= 0) promosManuelles.splice(idx, 1);
       else promosManuelles.push(promo);
       localStorage.setItem("carrefour_liste", JSON.stringify(promosManuelles));
+      memoriserAction(avant);
       signalerModification();
       majBadgeListe();
       filtrerPromos();
@@ -1549,11 +1600,15 @@
     }
 
     function mesureListe(texte) {
-      const match = texte.match(/^(\d+(?:[.,/]\d+)?)\s*(kg|g|mg|l|dl|cl|ml|pièces?|kilos?|kilogrammes?|grammes?|litres?|centilitres?|millilitres?)?$/i);
+      const match = texte.match(/^(\d+(?:[.,/]\d+)?)\s*(kg|g|mg|l|dl|cl|ml|pièces?|gousses?|tranches?|sachets?|boîtes?|paquets?|kilos?|kilogrammes?|grammes?|litres?|centilitres?|millilitres?)?$/i);
       if (!match) return null;
       const [n, d = 1] = match[1].replace(",", ".").split("/").map(Number);
       if (!d) return null;
       const unite = (match[2] || "").toLowerCase().replace(/s$/, "");
+      // Les conditionnements se cumulent uniquement entre unités identiques.
+      if (["gousse","tranche","sachet","boîte","paquet"].includes(unite)) {
+        return {base:unite, valeur:n / d};
+      }
       const facteur = {kg:1000, kilo:1000, kilogramme:1000, mg:0.001, l:1000, litre:1000,
         dl:100, cl:10, centilitre:10}[unite] || 1;
       const base = !unite || unite === "pièce" ? "" : /(?:l|litre)$/.test(unite) ? "ml" : "g";
@@ -1561,10 +1616,11 @@
     }
 
     function formatQuantite(total, base) {
-      if (base && total >= 1000) {
+      if (["g","ml"].includes(base) && total >= 1000) {
         total /= 1000;
         base = base === "g" ? "kg" : "l";
       }
+      if (base && !["g","kg","ml","l"].includes(base) && total >= 2) base += "s";
       return total.toLocaleString("fr-FR", {maximumFractionDigits: 9, useGrouping: false}) + (base ? " " + base : "");
     }
 
@@ -1663,9 +1719,11 @@
       champ.checked = !aAcheter(it);
       champ.setAttribute("aria-label", it.texte);
       champ.onchange = () => {
+        const avant = instantane();
         const id = identifiantCourse(it);
         if (champ.checked) coches.add(id);
         else coches.delete(id);
+        memoriserAction(avant);
         enregistrerPanier();
       };
       label.append(champ);
@@ -1674,11 +1732,13 @@
 
     finCourses.onclick = () => {
       if (!confirm("Terminer les courses ? Les articles libres et promotions cochés seront retirés. Les coches seront effacées. Le planning et le placard seront conservés.")) return;
+      const avant = instantane();
       articles.libres = articles.libres.filter(texte => aAcheter({source:"libre", texte}));
       promosManuelles = promosManuelles.filter(p => aAcheter({source:"manuel", id:p.id}));
       localStorage.setItem(stockageArticles, JSON.stringify(articles));
       localStorage.setItem("carrefour_liste", JSON.stringify(promosManuelles));
       coches.clear();
+      memoriserAction(avant);
       enregistrerPanier();
       filtrerPromos();
       messageArticles("Courses terminées. Planning et placard conservés.");
@@ -1695,7 +1755,7 @@
       afficherPlacard();
       const conteneur = document.getElementById("contenu-liste");
       const tousItems = construireItemsListe(true);
-      const visibles = tousItems.filter(it => !it.estMasque);
+      const visibles = outils.classer(tousItems.filter(it => !it.estMasque));
       const actifs = visibles.filter(aAcheter);
       const pris = visibles.filter(it => !aAcheter(it));
       const progression = document.getElementById("progression");
@@ -1916,8 +1976,10 @@
     function viderPromosManuelles() {
       const nombre = promosManuelles.length;
       if (!nombre) return;
+      const avant = instantane();
       promosManuelles = [];
       localStorage.setItem("carrefour_liste", "[]");
+      memoriserAction(avant);
       signalerModification();
       majBadgeListe();
       filtrerPromos();
@@ -1939,6 +2001,8 @@
     const etatConnexion = document.getElementById("etat-connexion");
     const boutonGoogle = document.getElementById("google");
     function fermerEspace(message, reessayer = false) {
+      outils.activer(false);
+      outils.retenir(null);
       document.body.classList.remove("connecte");
       etatConnexion.textContent = message;
       boutonGoogle.disabled = !db;
@@ -2302,6 +2366,8 @@
         db.auth.onAuthStateChange((event, session) => {
           if (event === "SIGNED_OUT" || (session && session.user.id !== utilisateur)) {
             effacerDonneesFamiliales();
+            outils.activer(false);
+            outils.retenir(null);
             document.body.classList.remove("connecte");
             location.replace(location.pathname);
           }

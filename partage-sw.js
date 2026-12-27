@@ -2,10 +2,11 @@ const base = self.registration.scope;
 const cible = new URL("recevoir-liste", base).href;
 // La vue de secours est autonome. Aucun appel Supabase ou OAuth en cache.
 const secours = new URL("courses-hors-ligne.html", base).href;
-const version = "planner-secours-v1";
+const outils = new URL("outils-courses.js", base).href;
+const version = "planner-secours-v2";
 self.addEventListener("install", event => event.waitUntil((async () => {
   const cache = await caches.open(version);
-  await cache.add(new Request(secours, {cache:"reload"}));
+  await cache.addAll([secours, outils].map(url => new Request(url, {cache:"reload"})));
   await self.skipWaiting();
 })()));
 self.addEventListener("activate", event => event.waitUntil((async () => {
@@ -27,6 +28,10 @@ async function ouvrirPage(r) {
 self.addEventListener("fetch", event => {
   const r = event.request;
   if (r.method === "POST" && r.url === cible) event.respondWith(recevoir(r));
+  if (r.method === "GET" && r.url === outils) {
+    event.respondWith(caches.open(version).then(async cache => await cache.match(outils) || fetch(r)));
+    return;
+  }
   if (r.method !== "GET" || r.mode !== "navigate") return;
   const url = new URL(r.url);
   url.search = "";

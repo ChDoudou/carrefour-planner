@@ -9,7 +9,7 @@
 *{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#172554;font:16px/1.45 system-ui,sans-serif}
 header{background:#1e3a8a;color:white;position:sticky;top:0;padding:12px 16px}
 main,.barre{max-width:680px;margin:auto}.barre,form,summary{display:flex;align-items:center;justify-content:space-between;gap:8px}
-main{padding:14px 12px 40px}h1{font-size:21px;margin:0}h2,summary{font-size:16px;margin:0;padding:12px;color:#1e40af;font-weight:700}
+main{padding:14px 12px calc(72px + env(safe-area-inset-bottom))}h1{font-size:21px;margin:0}h2,summary{font-size:16px;margin:0;padding:12px;color:#1e40af;font-weight:700}
 section,details,form{background:white;border:1px solid #dce4ef;border-radius:14px;margin-bottom:12px}
 label{display:flex;align-items:center;gap:14px;padding:14px 12px;border-top:1px solid #e2e8f0;cursor:pointer;overflow-wrap:anywhere}
 input[type=checkbox]{flex:none;width:24px;height:24px;accent-color:#15803d}
@@ -27,6 +27,7 @@ small{display:block;color:#9f1239;margin-top:3px}progress{width:100%;accent-colo
 <main>
 <p id="info" role="status">Ouvre une première fois ta liste avec du réseau sur ce téléphone.</p>
 <div id="liste" hidden>
+<div id="preferences-courses"></div>
 <section id="compte"><div id="total"></div><progress id="barre" aria-label="Articles cochés"></progress></section>
 <p id="date"></p>
 <div id="rayons"></div>
@@ -35,6 +36,7 @@ small{display:block;color:#9f1239;margin-top:3px}progress{width:100%;accent-colo
 <button id="fin">Terminer les courses</button>
 </div>
 </main>
+<script src="./outils-courses.js"></script>
 <script>
 "use strict";
 const el = id => document.getElementById(id);
@@ -42,12 +44,15 @@ const attente = "carrefour_attente";
 const cle = "carrefour_courses_v1";
 const lire = nom => JSON.parse(localStorage.getItem(nom) || "null");
 let lignes = [], proprietaire;
+const outils = creerOutilsCourses(afficher);
 function afficher() {
   const copie = lire(cle);
   el("liste").hidden = true;
   el("rayons").replaceChildren();
   el("panier").replaceChildren();
   if (!copie || !copie.uid || (proprietaire && copie.uid !== proprietaire)) {
+    outils.activer(false);
+    outils.retenir(null);
     el("info").textContent = "Reconnecte-toi en ligne pour préparer ta liste sur ce téléphone.";
     return;
   }
@@ -59,7 +64,7 @@ function afficher() {
     if (k.startsWith("libre:") && v && !items.has(k)) items.set(k,{id:k,texte:v,rayon:"Articles libres"});
     if ((k.startsWith("libre:") || k.startsWith("promo:")) && v === null) items.delete(k);
   }
-  lignes = [...items.values()];
+  lignes = outils.classer([...items.values()]);
   const groupes = new Map();
   let n = 0;
   for (const it of lignes) {
@@ -104,11 +109,27 @@ function afficher() {
   el("resume").textContent = "Déjà dans le panier ("+n+")";
   el("fin").disabled = !n;
   el("liste").hidden = false;
+  outils.activer(true);
 }
 function enregistrer(modifs) {
   try {
     if (lire(cle)?.uid !== proprietaire) { afficher(); return false; }
-    localStorage.setItem(attente, JSON.stringify({...lire(attente), ...modifs}));
+    const avant = lire(attente) || {};
+    const copie = localStorage.getItem(cle);
+    localStorage.setItem(attente, JSON.stringify({...avant, ...modifs}));
+    outils.retenir(() => {
+      if (localStorage.getItem(cle) !== copie) return false;
+      const actuel = lire(attente) || {};
+      for (const k of Object.keys(modifs)) {
+        if (actuel[k] !== modifs[k]) return false;
+        if (Object.hasOwn(avant,k)) actuel[k] = avant[k];
+        else delete actuel[k];
+      }
+      if (Object.keys(actuel).length) localStorage.setItem(attente, JSON.stringify(actuel));
+      else localStorage.removeItem(attente);
+      afficher();
+      return true;
+    });
     afficher();
     return true;
   } catch {
