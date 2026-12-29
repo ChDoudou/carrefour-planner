@@ -83,7 +83,6 @@
       #grille-planning .aujourdhui { border-color:#2563eb; }
       #grille-planning .aujourdhui h3::after { content:"Aujourd’hui"; float:right; color:#047857; background:#d1fae5; border-radius:6px; padding:0 6px; font-size:12px; }
       #grille-planning > div > div { margin-top:7px; }
-      #grille-planning select { background:#f1f5f9; border:none; min-width:0; }
       #grille-planning label { margin:0 0 4px; font-size:13px; }
       #vue-liste { padding-bottom:64px; }
       #copier-liste { position:fixed; bottom:var(--nav); left:0; width:100%; z-index:25; border:8px solid white; border-radius:16px; height:60px; padding:0; box-shadow:0 0 0 4px white; }
@@ -120,6 +119,29 @@
       #contenu-liste .course > div:nth-child(2) { margin-right:48px; }
       #contenu-liste .options-course { position:absolute; right:0; top:4px; width:44px; color:#1e40af; }
       #panier { margin-bottom:12px; }
+    }
+    #grille-recettes > div[data-filtre] { display:none }
+    #grille-planning .choix-repas .ouvrir-choix { text-align:left;font-size:14px;padding:8px;background:#eff6ff;overflow-wrap:anywhere }
+    #choix-plat { margin:auto;width:min(600px,96vw);height:85dvh;max-height:100dvh;max-width:100vw;padding:16px;border-radius:20px;color:#172554;background:white }
+    #choix-plat[open] { display:flex;flex-direction:column }
+    body:has(#choix-plat[open]) { overflow:hidden }
+    #choix-plat::backdrop { background:#0f172a88 }
+    #choix-plat button { font-size:14px;font-weight:600;min-height:44px;color:#1d4ed8;padding:6px;border-radius:10px }
+    #choix-plat [data-filtre-plat] { background:#eff6ff;flex:auto;font-size:13px }
+    #choix-plat [data-filtre-plat][aria-pressed=true] { background:#1e40af;color:white }
+    #resultats-plats { overflow:auto;flex:1;min-height:100px;overscroll-behavior:contain }
+    #resultats-plats article { border-top:1px solid #dbeafe;padding:10px 0;overflow-wrap:anywhere }
+    #resultats-plats .prendre { width:calc(100% - 46px);text-align:left;color:#172554;font-size:16px }
+    #resultats-plats .prendre:hover { background:#eff6ff }
+    .prendre strong::after { content:" ＋";color:#1d4ed8 }
+    .prendre span,.prendre small { display:block;color:#475569;font-size:13px }
+    .prendre span { color:#047857 }
+    #resultats-plats details { font-size:14px;padding:0 6px;color:#475569 }
+    #resultats-plats summary { cursor:pointer;color:#1d4ed8;padding:6px 0 }
+    #resultats-plats .coeur { float:right }
+    #resultats-plats .coeur,#grille-recettes .coeur { color:#be123c;font-size:24px;width:44px;min-height:44px }
+    @media(max-width:639px) {
+      #choix-plat { width:100vw;height:100dvh;border-radius:0;padding:8px 12px max(8px,env(safe-area-inset-bottom)) }
     }
   </style>
 </head>
@@ -292,11 +314,12 @@
       </div>
 
       <div>
-        <input type="search" class="mobile-seul mb-3 w-full rounded-lg border border-slate-300 px-3" id="recherche-recettes" aria-label="Rechercher une recette" placeholder="Rechercher une recette" oninput="filtrerRecettes()">
+        <input type="search" class="mb-2 w-full rounded-lg border border-slate-300 px-3 py-2" id="recherche-recettes" aria-label="Rechercher une recette" placeholder="Recette ou ingrédient…" oninput="filtrerRecettes()">
+        <label class="block mb-3 text-sm"><input id="seulement-favoris" type="checkbox" onchange="filtrerRecettes()"> ♥ Favoris uniquement</label>
         <h2 class="text-base font-bold text-slate-900">Tes recettes · Suggestions de la semaine</h2>
         <p class="mt-1 mb-3 text-sm text-slate-600">Les recettes avec la plus grande part d’ingrédients en promo arrivent en premier. Le pourcentage indique la part des ingrédients concernés, sans garantir une économie.</p>
         <div id="grille-recettes" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
-        <p id="aucune-recette" class="mobile-seul text-sm text-slate-600" hidden role="status">Aucune recette trouvée.</p>
+        <p id="aucune-recette" class="text-sm text-slate-600" hidden role="status">Aucune recette trouvée.</p>
       </div>
     </section>
 
@@ -324,6 +347,16 @@
             <label><input id="restes-midi" type="checkbox" checked>Restes le midi en semaine</label>
             <label><input id="restes-lundi" type="checkbox" checked>Inclure le lundi midi</label>
             <label><input id="repeter-plats" type="checkbox">Répéter des plats si les recettes manquent</label>
+            <fieldset class="mt-2 border-t pt-2">
+              <legend class="font-semibold text-blue-900">Variété des menus</legend>
+              <label><input id="limite-viandes" type="checkbox" checked>Deux repas maximum par viande</label>
+              <label><input id="limite-feculents" type="checkbox" checked>Deux repas maximum par féculent</label>
+              <label><input id="objectif-poisson" type="checkbox" checked>Au moins un plat de poisson</label>
+              <label><input id="objectif-vegetal" type="checkbox" checked>Au moins un plat végétarien</label>
+              <label><input id="bonus-favoris" type="checkbox" checked>Favoriser légèrement mes favoris</label>
+              <label><input id="espacer-plats" type="checkbox" checked>Espacer les plats similaires</label>
+              <p class="text-xs text-slate-600 mb-2">Objectifs souples selon les recettes disponibles. Les catégories sont estimées à partir des noms et ingrédients. Vérifie les plats si tu suis un régime particulier.</p>
+            </fieldset>
             <p class="text-xs text-slate-600 mb-3">Les réglages s’appliquent à la prochaine génération. Le planning, les cadenas et les réglages sont partagés en famille.</p>
           </div>
           <label><input id="varier" type="checkbox" checked>Favoriser les plats absents des deux dernières semaines archivées</label>
@@ -406,6 +439,30 @@
     <button class="mobile-seul" hidden id="haut-page" aria-label="Retour en haut" onclick="window.scrollTo(0,0)">↑</button>
   </main>
 
+  <dialog id="choix-plat" aria-labelledby="titre-choix">
+    <div class="flex items-center justify-between">
+      <h2 id="titre-choix" class="text-lg font-bold"></h2>
+      <button onclick="choixPlat.close()" aria-label="Fermer">✕</button>
+    </div>
+    <input autofocus type="search" id="recherche-plat" aria-label="Recette ou ingrédient" placeholder="Recette ou ingrédient…" class="border rounded-xl px-3 py-2 w-full">
+    <div class="flex flex-wrap gap-1 my-2">
+      <button data-filtre-plat="toutes">Toutes</button>
+      <button data-filtre-plat="favoris">♥ Favoris</button>
+      <button data-filtre-plat="promos">Promos</button>
+      <button data-filtre-plat="recentes">Récentes</button>
+    </div>
+    <div class="flex justify-between items-center text-sm pb-2">
+      <span role="status" id="nombre-plats"></span>
+      <select id="tri-plat" aria-label="Trier par" class="p-2 bg-slate-100 rounded-lg">
+        <option value="promo">% en promo</option><option value="nom">Nom A–Z</option>
+      </select>
+    </div>
+    <div id="resultats-plats"></div>
+    <div class="flex justify-between border-t">
+      <button onclick="validerChoix('')">Libérer le repas</button>
+      <button onclick="validerChoix(RESTES)">Prévoir des restes</button>
+    </div>
+  </dialog>
   <script src="./outils-courses.js"></script>
   <script>
     // --- CONFIGURATION SUPABASE ---
@@ -685,17 +742,134 @@
         recetteEnCoursEditionId ? "✏️ Reprendre la modification" : "＋ Créer une recette";
     }
 
+    const choixPlat = document.getElementById("choix-plat");
+    const resultatsPlats = document.getElementById("resultats-plats");
+    const recherchePlat = document.getElementById("recherche-plat");
+    const triPlat = document.getElementById("tri-plat");
+    let filtrePlat = "toutes", ciblePlat, platInitial, cataloguePlats = [];
+    let favoris = new Set();
+    const cleFavoris = () => "planner_favoris_" + compteActif;
+
+    function chargerFavoris() {
+      try { favoris = new Set(JSON.parse(localStorage.getItem(cleFavoris()) || "[]")); }
+      catch { favoris = new Set(); }
+    }
+
+    function boutonFavori(bouton,id) {
+      const actif = favoris.has(id);
+      bouton.textContent = actif ? "♥" : "♡";
+      bouton.setAttribute("aria-label", "Recette favorite");
+      bouton.setAttribute("aria-pressed", actif);
+      bouton.onclick = () => {
+        chargerFavoris();
+        if (favoris.has(id)) favoris.delete(id);
+        else favoris.add(id);
+        try { localStorage.setItem(cleFavoris(), JSON.stringify([...favoris])); }
+        catch { alert("Impossible de conserver les favoris sur cet appareil."); }
+        document.querySelectorAll(".coeur").forEach(b => {
+          if (b.recetteId === id) boutonFavori(b,id);
+        });
+        if (choixPlat.open && filtrePlat === "favoris") afficherChoix();
+        filtrerRecettes();
+      };
+      bouton.recetteId = id;
+    }
+
+    function motsRecette(nom, ingredients) {
+      return cleRecherche([nom,...ingredients.map(i => i.nom)].join(" "));
+    }
+
+    function correspond(texte, recherche) {
+      return cleRecherche(recherche).split(" ").every(mot => texte.includes(mot));
+    }
+
     function filtrerRecettes() {
-      const terme = cleRecherche(document.getElementById("recherche-recettes").value);
+      const terme = document.getElementById("recherche-recettes").value;
+      const seulementFavoris = document.getElementById("seulement-favoris").checked;
       const cartes = document.querySelectorAll("#grille-recettes > div");
       let visibles = 0;
       cartes.forEach(carte => {
-        const trouve = cleRecherche(carte.querySelector("h3").textContent).includes(terme);
+        const trouve = correspond(carte.dataset.mots, terme) &&
+          (!seulementFavoris || favoris.has(carte.querySelector(".coeur").recetteId));
         carte.toggleAttribute("data-filtre", !trouve);
         if (trouve) visibles++;
       });
       document.getElementById("aucune-recette").hidden = !cartes.length || visibles > 0;
     }
+
+    function ouvrirChoix(creneau) {
+      ciblePlat = creneau;
+      platInitial = planning[creneau];
+      document.getElementById("titre-choix").textContent = creneau;
+      const dates = Object.keys(semaines).sort();
+      const dernier = new Map(), recents = new Set();
+      for (const lundi of dates) {
+        for (const repas of semaines[lundi]) {
+          const jour = new Date(lundi+"T12:00");
+          jour.setDate(jour.getDate()+JOURS.indexOf(repas.creneau.split(" - ")[0]));
+          dernier.set(repas.id, jour.toLocaleDateString("fr-FR"));
+          if (dates.slice(-2).includes(lundi)) recents.add(repas.id);
+        }
+      }
+      cataloguePlats = recettesPlanning().map(r => ({
+        ...r, mots:motsRecette(r.nom,r.ings), dernier:dernier.get(r.id), recent:recents.has(r.id)
+      }));
+      recherchePlat.value = "";
+      filtrePlat = "toutes";
+      afficherChoix();
+      choixPlat.showModal();
+    }
+
+    function validerChoix(id) {
+      choixPlat.close();
+      if (planning[ciblePlat] !== platInitial || (id && id !== RESTES && !recettes.some(r => String(r.id) === id))) {
+        etatPlanning.textContent = "Le planning ou la recette a changé. Rouvre le sélecteur.";
+        return;
+      }
+      choisirRepas(ciblePlat,id);
+    }
+
+    function afficherChoix() {
+      choixPlat.querySelectorAll("[data-filtre-plat]").forEach(b =>
+        b.setAttribute("aria-pressed", b.dataset.filtrePlat === filtrePlat));
+      const liste = cataloguePlats.filter(r => correspond(r.mots,recherchePlat.value) &&
+        (filtrePlat === "toutes" || (filtrePlat === "favoris" && favoris.has(r.id)) ||
+         (filtrePlat === "promos" && r.nb) || (filtrePlat === "recentes" && r.recent)));
+      liste.sort((a,b) => (triPlat.value === "promo" ? b.taux-a.taux : 0) || a.nom.localeCompare(b.nom,"fr"));
+      document.getElementById("nombre-plats").textContent = liste.length ?
+        liste.length + (liste.length === 1 ? " recette" : " recettes") :
+        filtrePlat === "recentes" && !Object.keys(semaines).length ? "Archive une semaine pour retrouver tes plats récents." : "Aucune recette trouvée.";
+      resultatsPlats.replaceChildren();
+      resultatsPlats.scrollTop = 0;
+      function ajouterPage(debut) {
+        for (const r of liste.slice(debut,debut+30)) {
+          const ligne = document.createElement("article");
+          const prevus = creneaux.filter(c => planning[c] === r.id);
+          ligne.innerHTML = `
+            <button type="button" class="coeur"></button>
+            <button type="button" class="prendre"><strong>${echapperTexte(r.nom)}</strong>
+              <span>${r.nb}/${r.ings.length} en promo · ${Math.round(r.taux*100)} %</span>
+              ${prevus.length ? '<small>Prévu · '+prevus.join(", ")+'</small>' : ''}
+              ${r.dernier ? '<small>Dernière planification archivée · '+r.dernier+'</small>' : ''}
+            </button>
+            <details><summary>Ingrédients</summary>${r.ings.map(i => echapperTexte((i.quantite+" "+i.nom).trim())).join(" · ") || "Aucun ingrédient"}</details>`;
+          boutonFavori(ligne.querySelector(".coeur"),r.id);
+          ligne.querySelector(".prendre").onclick = () => validerChoix(String(r.id));
+          resultatsPlats.append(ligne);
+        }
+        if (debut+30 < liste.length) {
+          const suite = document.createElement("button");
+          suite.textContent = "Afficher plus de recettes";
+          suite.onclick = () => { suite.remove(); ajouterPage(debut+30); };
+          resultatsPlats.append(suite);
+        }
+      }
+      ajouterPage(0);
+    }
+    recherchePlat.oninput = triPlat.onchange = afficherChoix;
+    choixPlat.querySelectorAll("[data-filtre-plat]").forEach(b => {
+      b.onclick = () => { filtrePlat = b.dataset.filtrePlat; afficherChoix(); };
+    });
 
     function basculerOnglet(onglet) {
       const mobile = petitEcran.matches;
@@ -1355,6 +1529,7 @@
       document.getElementById("badge-recettes").textContent = recettes.length;
       reinitialiserFormRecette();
       document.getElementById("recherche-recettes").value = "";
+      document.getElementById("seulement-favoris").checked = false;
       afficherRecettes();
       afficherPlanning();
       majBadgeListe();
@@ -1405,6 +1580,7 @@
                 ${r.nbEnPromo}/${r.detailsIng.length} en promo · ${Math.round(r.partPromo * 100)} %
               </span>
             </div>
+            <button type="button" class="coeur"></button>
             <div class="source-recette text-xs text-slate-600 mb-2 empty:hidden"></div>
             <button type="button" class="mobile-seul text-sm text-blue-700 font-medium w-full text-left" aria-expanded="false"
               onclick="const ouvert=this.getAttribute('aria-expanded')==='true'; this.setAttribute('aria-expanded',!ouvert); this.textContent=ouvert?'▸ Voir les ingrédients':'▾ Masquer les ingrédients'">▸ Voir les ingrédients</button>
@@ -1443,6 +1619,9 @@
         </div>
       `).join("");
       grille.querySelectorAll(".source-recette").forEach((zone, i) => {
+        const carte = grille.children[i];
+        carte.dataset.mots = motsRecette(enrichies[i].nom,enrichies[i].detailsIng);
+        boutonFavori(carte.querySelector(".coeur"),enrichies[i].id);
         try { afficherSource(zone, reference ? sources.get(enrichies[i].id) : JSON.parse(localStorage.getItem("carrefour_source_" + enrichies[i].id))); }
         catch { /* La recette reste disponible sans ses métadonnées locales. */ }
       });
@@ -1497,7 +1676,7 @@
       return recettes.map(r => {
         const ings = normaliserIngredientsRecette(r.ingredients);
         const nb = ings.filter(ing => obtenirPromoSelectionnee(ing).promo).length;
-        return { id:r.id, nom:r.nom, taux:ings.length ? nb / ings.length : 0 };
+        return { id:r.id, nom:r.nom, ings, nb, taux:ings.length ? nb / ings.length : 0 };
       });
     }
 
@@ -1613,19 +1792,90 @@
       return rang;
     }
 
-    function proposerPlats() {
-      const promos = document.getElementById("priorite-promos").checked;
+    // Chaque famille compte une seule fois par plat, même avec plusieurs ingrédients.
+    const famillesPlats = {
+      poulet: /\b(poulet|poule|poularde|chapon)\b/,
+      porc: /\b(porc|jambon|lardon|bacon|chorizo|pancetta|saucisson|poitrine fumee)\b/,
+      boeuf: /\b(boeuf|steak|bavette)\b/,
+      veau: /\bveau\b/, dinde: /\bdinde\b/, canard: /\bcanard\b/,
+      agneau: /\b(agneau|mouton)\b/, lapin: /\blapin\b/,
+      viande: /\b(viande|volaille|merguez|saucisse|charcuterie|chair a saucisse)\b/,
+      poisson: /\b(poisson|saumon|thon|cabillaud|morue|sardine|maquereau|colin|truite|lieu noir|merlu|anchois|sole|dorade|haddock|surimi)\b/,
+      mer: /\b(crevette|moule|calamar|crabe|fruit de mer|coquille saint jacques|gamba|huitre)\b/,
+      pates: /\b(pates|spaghetti|tagliatelle|penne|macaroni|coquillette|lasagne|fusilli|nouille|linguine|ravioli|farfalle)\b/,
+      riz: /\b(riz|risotto)\b/, pommeDeTerre: /\b(pomme de terre|patate|frite|gnocchi)\b/,
+      semoule: /\b(semoule|couscous)\b/, quinoa: /\bquinoa\b/, ble: /\b(ble|boulgour)\b/
+    };
+    const feculents = new Set(["pates","riz","pommeDeTerre","semoule","quinoa","ble"]);
+
+    function profilPlat(r) {
+      // Garder le pluriel « pâtes » pour ne pas confondre avec une pâte à tarte.
+      const texte = [r.nom,...r.ings.map(i => i.nom)].map(n =>
+        cleRecherche(n.replace(/\bp[âa]tes\b/gi,"pastaitalienne")).replaceAll("pastaitalienne","pates")
+      ).join(" ");
+      const groupes = Object.keys(famillesPlats).filter(k => famillesPlats[k].test(texte));
+      const vegetal = r.ings.length > 0 && groupes.every(k => feculents.has(k)) &&
+        !/\b(gelatine|saindoux|bouillon de viande|poulet|poitrine|boudin|gibier|magret|escalope|filet|boulette)\b/.test(texte);
+      return {groupes, vegetal};
+    }
+
+    function preparerChoix() {
+      const actif = id => document.getElementById(id).checked;
       const rang = prioritesRecentes();
-      return recettesPlanning().map(r => ({
-        ...r, recent: rang.get(r.id) || 0, score: Math.random() * 0.35 + (promos ? r.taux : 0)
-      })).sort((a,b) => a.recent - b.recent || b.score - a.score).map(r => r.id);
+      const plats = new Map(recettesPlanning().map(r => [r.id, {
+        ...profilPlat(r), id:r.id,
+        score: Math.random()*0.35 + (actif("priorite-promos") ? r.taux : 0)
+          + (actif("bonus-favoris") && favoris.has(r.id) ? 0.15 : 0)
+          - 2*(rang.get(r.id) || 0)
+      }]));
+      const limiter = k => k !== "poisson" && k !== "mer" &&
+        actif(feculents.has(k) ? "limite-feculents" : "limite-viandes");
+
+      function choisir(suite, c, exclureActuel = false) {
+        const deja = new Map(), compte = new Map();
+        let vegetarien = false;
+        const voisins = [];
+        for (const autre of creneaux) {
+          if (autre === c) continue;
+          const p = plats.get(suite[autre]);
+          if (!p) continue;
+          deja.set(p.id, (deja.get(p.id) || 0)+1);
+          for (const k of p.groupes) compte.set(k,(compte.get(k) || 0)+1);
+          vegetarien ||= p.vegetal;
+        }
+        // Comparer les plats cuisinés les plus proches, en sautant les restes.
+        if (actif("espacer-plats")) {
+          for (const pas of [-1,1]) {
+            for (let i=creneaux.indexOf(c)+pas; i>=0 && i<creneaux.length; i+=pas) {
+              const voisin = plats.get(suite[creneaux[i]]);
+              if (voisin) { voisins.push(voisin); break; }
+            }
+          }
+        }
+        let meilleur, maximum = -Infinity;
+        for (const p of plats.values()) {
+          if (exclureActuel && p.id === planning[c]) continue;
+          const repetitions = deja.get(p.id) || 0;
+          if (repetitions && !actif("repeter-plats")) continue;
+          // Priorité aux recettes distinctes, puis aux objectifs, puis aux préférences.
+          let score = p.score - 100*repetitions;
+          if (actif("objectif-poisson") && !compte.has("poisson") && p.groupes.includes("poisson")) score += 12;
+          if (actif("objectif-vegetal") && !vegetarien && p.vegetal) score += 12;
+          for (const k of p.groupes) if (limiter(k) && compte.get(k)>=2) score -= 20;
+          for (const v of voisins) {
+            if (v.id === p.id || v.groupes.some(k => p.groupes.includes(k))) score -= 6;
+          }
+          if (p.id === planning[c]) score -= 1.6;
+          if (score > maximum) { meilleur = p.id; maximum = score; }
+        }
+        return meilleur;
+      }
+      return choisir;
     }
 
     function remplacerPlat(c) {
       if (verrous.has(c)) return;
-      const candidats = proposerPlats().filter(id => id !== planning[c]);
-      const id = candidats.find(id => !Object.values(planning).includes(id)) ??
-        (document.getElementById("repeter-plats").checked ? candidats[0] : undefined);
+      const id = preparerChoix()(planning,c,true);
       if (id == null) {
         etatPlanning.textContent = "Aucun autre plat disponible. Ajoute une recette ou autorise les répétitions.";
         return;
@@ -1650,20 +1900,17 @@
           else delete suite[c];
         } else aRemplir.push(c);
       });
-      const choix = proposerPlats();
-      const rang = prioritesRecentes();
-      const utilises = new Set(Object.entries(suite).filter(([c]) => !aRemplir.includes(c)).map(([,id]) => id));
-      const disponibles = choix.filter(id => !utilises.has(id));
-      // Servir les créneaux déjà remplis en premier pour ne perdre aucun repas.
-      aRemplir.sort((a,b) => Number(!!planning[b]) - Number(!!planning[a]));
+      const choisir = preparerChoix();
+      // Les repas protégés et les déjeuners conservés comptent dès le premier choix.
+      const retenus = {...suite};
+      for (const c of aRemplir) delete retenus[c];
       let manquants = 0;
-      let tour = 0;
+      aRemplir.sort((a,b) => Number(!!planning[b]) - Number(!!planning[a]));
       for (const c of aRemplir) {
-        const index = disponibles.findIndex(id => id !== planning[c] && rang.get(id) === rang.get(disponibles[0]));
-        let id = disponibles.splice(Math.max(0,index),1)[0];
-        if (id == null && document.getElementById("repeter-plats").checked) id = choix[tour++ % choix.length];
-        if (id != null) suite[c] = id;
+        const id = choisir(retenus,c);
+        if (id != null) retenus[c] = suite[c] = id;
         else if (!suite[c]) manquants++;
+        else retenus[c] = suite[c];
       }
       const message = manquants ? `${manquants} repas à compléter. Ajoute des recettes ou autorise les répétitions dans Réglages.`
         : "Planning mis à jour.";
@@ -1673,7 +1920,7 @@
     function bloquerPlanning(enCours) {
       ajoutEnCours = enCours;
       actualiserCreneauxLibres();
-      document.querySelectorAll("#grille-planning select, #grille-planning button, #generer-semaine, #vue-planning button[onclick='viderPlanning()']").forEach(el => {
+      document.querySelectorAll("#grille-planning button, #generer-semaine, #vue-planning button[onclick='viderPlanning()']").forEach(el => {
         el.disabled = enCours || !planningDisponible || el.hasAttribute("data-protege");
       });
     }
@@ -1794,15 +2041,9 @@
                   ${plat ? `<span class="float-right rounded-md px-2 text-xs font-semibold ${plat.taux ? 'text-emerald-800 bg-emerald-50' : 'text-slate-600 bg-slate-100'}">${Math.round(plat.taux*100)} % en promo</span>` : ''}
                 </label>
                 <div class="choix-repas">
-                <select aria-label="${creneau}" onchange="choisirRepas('${creneau}', this.value)" class="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
-                  <option value="">-- Libre --</option>
-                  <option value="restes" ${selectedId === RESTES ? 'selected' : ''}>Restes</option>
-                  ${recettesTriees.map(r => `
-                    <option value="${r.id}" ${r.id === selectedId ? 'selected' : ''}>
-                      ${echapperTexte(r.nom)}
-                    </option>
-                  `).join("")}
-                </select>
+                <button class="ouvrir-choix" aria-haspopup="dialog" onclick="ouvrirChoix('${creneau}')">
+                  <span class="sr-only">${creneau} · </span>${selectedId === RESTES ? 'Restes' : plat ? echapperTexte(plat.nom) : '＋ Choisir un plat'}
+                </button>
                 <button type="button" aria-label="Remplacer · ${creneau}" onclick="remplacerPlat('${creneau}')" ${verrous.has(creneau) ? 'data-protege' : ''}>↻</button>
                 <button type="button" aria-label="Verrouiller · ${creneau}" aria-pressed="${verrous.has(creneau)}" onclick="basculerVerrou('${creneau}')">${verrous.has(creneau) ? '🔒' : '🔓'}</button>
                 </div>
@@ -2238,6 +2479,7 @@
     function fermerEspace(message, reessayer = false) {
       outils.activer(false);
       outils.retenir(null);
+      choixPlat.close();
       document.body.classList.remove("connecte");
       etatConnexion.textContent = message;
       boutonGoogle.disabled = !db;
@@ -2598,6 +2840,7 @@
           return;
         }
         compteActif = utilisateur;
+        chargerFavoris();
         dateArchive.value = lundiLocal(new Date());
         chargerArchives();
         window.addEventListener("storage", event => {
@@ -2608,6 +2851,7 @@
             effacerDonneesFamiliales();
             outils.activer(false);
             outils.retenir(null);
+            choixPlat.close();
             document.body.classList.remove("connecte");
             location.replace(location.pathname);
           }

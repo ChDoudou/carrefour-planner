@@ -57,3 +57,13 @@ Depuis la racine du dépôt, lancer `python3 -m http.server 8000 --bind 127.0.0.
 - `moteur_local.js` assure la recherche locale des promotions.
 - `manifest.webmanifest` déclare le partage Android. `partage-sw.js` gère sa réception et la page de secours.
 - `courses-hors-ligne.html` relit la copie locale et les modifications en attente. Le mode hors ligne couvre les courses uniquement.
+
+## Choix des repas
+
+Le sélecteur recherche les noms et ingrédients dans toutes les recettes. Il présente 30 résultats à la fois, triés par part en promotion ou par nom. « Récentes » reprend les deux dernières semaines archivées, même si la préférence de variété est désactivée. Les favoris sont locaux au compte et au navigateur. Un choix manuel verrouille le repas. La préférence pour les favoris utilise ceux du compte sur l’appareil qui lance la génération.
+
+## Variété des menus
+
+Dans Planning → Réglages, six options activées par défaut permettent de limiter chaque viande ou féculent à deux repas, de viser un plat de poisson et un plat végétarien, de favoriser légèrement les favoris et d’espacer les plats similaires. La génération et le remplacement automatique prennent en compte les repas déjà retenus. Les restes sont ignorés. Les objectifs de variété peuvent primer sur l’historique et les promotions.
+
+Ces objectifs sont souples. Le classement utilise des mots-clés dans le titre et les ingrédients. Il peut se tromper, notamment pour les fiches incomplètes ou les produits composés. Les favoris et l’historique ne sont pas synchronisés entre appareils.
