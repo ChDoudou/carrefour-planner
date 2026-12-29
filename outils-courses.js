@@ -4,20 +4,20 @@ function creerOutilsCourses(redessiner) {
   const vue = hote.attachShadow({mode:"open"});
   vue.innerHTML = `
     <style>
-      :host{display:block;margin-bottom:12px;color:#172554;font:14px/1.4 system-ui}
+      :host{display:block;margin-bottom:12px;color:var(--encre);font:14px/1.4 system-ui}
       summary,button,label{cursor:pointer;font:inherit;font-weight:600}
-      summary,button{padding:10px 12px;color:#1e40af;border:0;border-radius:10px;background:#eff6ff;min-height:44px;box-sizing:border-box}
+      summary,button{padding:10px 12px;color:var(--accent);border:0;border-radius:10px;background:var(--ton);min-height:44px;box-sizing:border-box}
       summary{line-height:24px}button:disabled{opacity:.35;cursor:default}
-      details[open]{background:white;padding:8px;border:1px solid #dbeafe;border-radius:12px}
+      details[open]{background:var(--surface);padding:8px;border:1px solid var(--ligne);border-radius:12px}
       label,.rayon{display:flex;align-items:center;gap:8px;padding:6px 0}
       input{width:22px;height:22px}span{flex:1;overflow-wrap:anywhere}
-      .rayon{border-top:1px solid #e2e8f0}.rayon button{min-width:44px;font-size:18px}
-      #undo{float:right;background:#1e40af;color:white;margin-left:6px}
+      .rayon{border-top:1px solid var(--ligne)}.rayon button{min-width:44px;font-size:18px}
+      #undo{float:right;background:var(--accent);color:white;margin-left:6px}
       @media(max-width:639px){
         #undo{position:fixed;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:27;width:100px;padding:8px}
         :host([data-navigation]) #undo{bottom:calc(var(--nav) + 8px)}
       }
-      #etat{color:#475569}p{margin:8px 0}
+      #etat{color:var(--second)}p{margin:8px 0}
     </style>
     <button id="undo" hidden>↶ Annuler</button>
     <details><summary>⚙ Réglages des courses</summary>

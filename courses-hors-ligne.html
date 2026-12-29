@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#1e3a8a">
+<meta name="theme-color" content="#ffffff">
+<script src="./theme.js"></script>
 <title>Mode courses · Carrefour Planner</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#172554;font:16px/1.45 system-ui,sans-serif}
@@ -21,9 +22,10 @@ small{display:block;color:#9f1239;margin-top:3px}progress{width:100%;accent-colo
 #fin{width:100%}#compte{padding:14px;font-weight:700}#info,#date{font-size:14px}
 #date{color:#475569}summary{cursor:pointer;color:#166534}#panier span{text-decoration:line-through}
 </style>
+  <link rel="stylesheet" href="./theme.css">
 </head>
-<body>
-<header><div class="barre"><h1>Mode courses</h1><button id="retour">Hors connexion · Réessayer</button></div></header>
+<body class="secours">
+<header><div class="barre"><h1>Mode courses</h1><button class="theme" type="button" aria-label="Apparence"></button><button id="retour">Hors connexion · Réessayer</button></div></header>
 <main>
 <p id="info" role="status">Ouvre une première fois ta liste avec du réseau sur ce téléphone.</p>
 <div id="liste" hidden>

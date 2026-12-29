@@ -75,3 +75,7 @@ Le générateur et les cartes de recettes utilisent `ingredients.js`. Les corres
 Dans Recettes, « Modifier les catégories » permet de corriger un ingrédient pour toutes les fiches du compte sur ce navigateur. « Auto » retire la correction. « Confirmer la recette » valide la fiche courante lorsque toutes les lignes ont une catégorie. Une modification du titre, des noms d’ingrédients ou des catégories impose une nouvelle validation. Ces indications ne certifient ni la composition ni les allergènes.
 
 Test du dictionnaire et des statuts avec `node --test tests/ingredients.test.js`.
+
+## Apparence
+
+Le bouton en forme de cercle mi-plein ouvre le choix du thème sur la connexion, les cinq onglets et la page de secours. Le mode automatique suit les changements du système. Le choix clair ou sombre est propre au navigateur sur cet appareil. Les ressources partagées `theme.css` et `theme.js` font partie du cache hors connexion.
