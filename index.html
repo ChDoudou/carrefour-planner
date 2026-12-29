@@ -463,6 +463,23 @@
       <button onclick="validerChoix(RESTES)">Prévoir des restes</button>
     </div>
   </dialog>
+  <dialog id="editeur-categories" aria-labelledby="titre-categories" class="m-auto rounded-2xl p-4 text-slate-800 w-full max-w-md max-h-[90dvh] backdrop:bg-slate-900/50">
+    <form>
+      <div class="flex items-center justify-between gap-2">
+        <h2 id="titre-categories" class="font-bold text-lg break-words min-w-0"></h2>
+        <button type="button" class="p-3" aria-label="Fermer" onclick="this.closest('dialog').close()">✕</button>
+      </div>
+      <p class="text-sm text-slate-600">Chaque correction s’applique au même ingrédient dans toutes tes recettes sur cet appareil. « Auto » efface la correction.</p>
+      <fieldset></fieldset>
+      <p class="text-xs text-slate-600">Confirme uniquement après avoir vérifié la recette et sa composition. Cette estimation ne garantit pas la compatibilité avec un régime alimentaire.</p>
+      <p role="status" class="text-sm text-red-700"></p>
+      <div class="flex flex-wrap gap-2 mt-3">
+        <button class="rounded-lg p-3 bg-blue-50 text-blue-900" value="sauver">Enregistrer</button>
+        <button class="rounded-lg p-3 bg-blue-700 text-white" value="confirmer">Confirmer la recette</button>
+      </div>
+    </form>
+  </dialog>
+  <script src="./ingredients.js"></script>
   <script src="./outils-courses.js"></script>
   <script>
     // --- CONFIGURATION SUPABASE ---
@@ -1581,6 +1598,7 @@
               </span>
             </div>
             <button type="button" class="coeur"></button>
+            <button type="button" class="profil"></button>
             <div class="source-recette text-xs text-slate-600 mb-2 empty:hidden"></div>
             <button type="button" class="mobile-seul text-sm text-blue-700 font-medium w-full text-left" aria-expanded="false"
               onclick="const ouvert=this.getAttribute('aria-expanded')==='true'; this.setAttribute('aria-expanded',!ouvert); this.textContent=ouvert?'▸ Voir les ingrédients':'▾ Masquer les ingrédients'">▸ Voir les ingrédients</button>
@@ -1620,6 +1638,9 @@
       `).join("");
       grille.querySelectorAll(".source-recette").forEach((zone, i) => {
         const carte = grille.children[i];
+        const profil = carte.querySelector(".profil");
+        profil.recette = {id:enrichies[i].id,nom:enrichies[i].nom,ings:enrichies[i].detailsIng};
+        afficherProfil(profil,profil.recette);
         carte.dataset.mots = motsRecette(enrichies[i].nom,enrichies[i].detailsIng);
         boutonFavori(carte.querySelector(".coeur"),enrichies[i].id);
         try { afficherSource(zone, reference ? sources.get(enrichies[i].id) : JSON.parse(localStorage.getItem("carrefour_source_" + enrichies[i].id))); }
@@ -1792,31 +1813,96 @@
       return rang;
     }
 
-    // Chaque famille compte une seule fois par plat, même avec plusieurs ingrédients.
-    const famillesPlats = {
-      poulet: /\b(poulet|poule|poularde|chapon)\b/,
-      porc: /\b(porc|jambon|lardon|bacon|chorizo|pancetta|saucisson|poitrine fumee)\b/,
-      boeuf: /\b(boeuf|steak|bavette)\b/,
-      veau: /\bveau\b/, dinde: /\bdinde\b/, canard: /\bcanard\b/,
-      agneau: /\b(agneau|mouton)\b/, lapin: /\blapin\b/,
-      viande: /\b(viande|volaille|merguez|saucisse|charcuterie|chair a saucisse)\b/,
-      poisson: /\b(poisson|saumon|thon|cabillaud|morue|sardine|maquereau|colin|truite|lieu noir|merlu|anchois|sole|dorade|haddock|surimi)\b/,
-      mer: /\b(crevette|moule|calamar|crabe|fruit de mer|coquille saint jacques|gamba|huitre)\b/,
-      pates: /\b(pates|spaghetti|tagliatelle|penne|macaroni|coquillette|lasagne|fusilli|nouille|linguine|ravioli|farfalle)\b/,
-      riz: /\b(riz|risotto)\b/, pommeDeTerre: /\b(pomme de terre|patate|frite|gnocchi)\b/,
-      semoule: /\b(semoule|couscous)\b/, quinoa: /\bquinoa\b/, ble: /\b(ble|boulgour)\b/
-    };
-    const feculents = new Set(["pates","riz","pommeDeTerre","semoule","quinoa","ble"]);
+    const {feculents} = Ingredients;
+    let corrections = new Map(), confirmations = new Map();
+    const cleProfils = () => "planner_ingredients_" + compteActif;
+    const editeur = document.getElementById("editeur-categories");
+
+    function chargerProfils() {
+      const donnees = JSON.parse(localStorage.getItem(cleProfils()) || "{}");
+      corrections = new Map(donnees.corrections);
+      confirmations = new Map(donnees.confirmations);
+    }
 
     function profilPlat(r) {
-      // Garder le pluriel « pâtes » pour ne pas confondre avec une pâte à tarte.
-      const texte = [r.nom,...r.ings.map(i => i.nom)].map(n =>
-        cleRecherche(n.replace(/\bp[âa]tes\b/gi,"pastaitalienne")).replaceAll("pastaitalienne","pates")
-      ).join(" ");
-      const groupes = Object.keys(famillesPlats).filter(k => famillesPlats[k].test(texte));
-      const vegetal = r.ings.length > 0 && groupes.every(k => feculents.has(k)) &&
-        !/\b(gelatine|saindoux|bouillon de viande|poulet|poitrine|boudin|gibier|magret|escalope|filet|boulette)\b/.test(texte);
-      return {groupes, vegetal};
+      return Ingredients.analyser(r, corrections, confirmations);
+    }
+
+    function afficherProfil(zone,r) {
+      const profil = profilPlat(r);
+      const categories = profil.types.map(k => Ingredients.noms[k]);
+      if (profil.vegetal) categories.push("Végétarien");
+      zone.textContent = [profil.statut,...categories].join(" · ");
+      zone.className = "profil text-sm rounded-lg p-2 text-left w-full " +
+        (profil.statut === "À vérifier" ? "bg-amber-50 text-amber-900" :
+          profil.statut === "Confirmé" ? "bg-emerald-50 text-emerald-900" : "bg-blue-50 text-blue-900");
+      const action = document.createElement("b");
+      action.className = "block text-xs mt-1";
+      action.textContent = "Modifier les catégories →";
+      zone.append(action);
+      zone.onclick = () => ouvrirCategories(r);
+    }
+
+    function ouvrirCategories(r) {
+      const profil = profilPlat(r);
+      const champs = new Map();
+      const liste = editeur.querySelector("fieldset");
+      const message = editeur.querySelector("[role=status]");
+      message.textContent = profil.lignes.length ? "" : "Ajoute des ingrédients à cette recette pour la classer.";
+      liste.replaceChildren();
+      editeur.querySelector("h2").textContent = r.nom;
+      for (const {id,nom,auto} of profil.lignes) {
+        if (champs.has(id)) continue;
+        const label = document.createElement("label");
+        label.className = "block py-2 text-sm font-medium break-words";
+        label.textContent = nom;
+        const select = document.createElement("select");
+        select.className = "block w-full border rounded-lg bg-white p-2 text-base";
+        select.add(new Option("Auto · "+(Ingredients.noms[auto] || "À vérifier"),""));
+        for (const [k,libelle] of Object.entries(Ingredients.noms)) select.add(new Option(libelle,k));
+        select.value = corrections.get(id) || "";
+        label.append(select);
+        if (!auto) {
+          const produit = window.MoteurLocal?.classer({libelle_brut:nom}).mot_cle_matching;
+          const suggestion = produit && Ingredients.reconnaitre(produit);
+          if (suggestion) {
+            const aide = document.createElement("small");
+            aide.textContent = "Suggestion à vérifier · "+Ingredients.noms[suggestion];
+            label.append(aide);
+          }
+        }
+        champs.set(id,select);
+        liste.append(label);
+      }
+      editeur.querySelector("form").onsubmit = event => {
+        event.preventDefault();
+        const valider = event.submitter?.value === "confirmer";
+        try {
+          chargerProfils();
+          const suite = new Map(corrections);
+          for (const [id,select] of champs) {
+            if (select.value) suite.set(id,select.value);
+            else suite.delete(id);
+          }
+          const nouveau = Ingredients.analyser(r,suite,confirmations);
+          if (valider && (!nouveau.lignes.length || nouveau.lignes.some(l => !l.type))) {
+            message.textContent = "Choisis une catégorie pour chaque ingrédient avant de confirmer.";
+            return;
+          }
+          const validations = new Map(confirmations);
+          if (valider) validations.set(String(r.id),nouveau.signature);
+          else validations.delete(String(r.id));
+          localStorage.setItem(cleProfils(),JSON.stringify({corrections:[...suite],confirmations:[...validations]}));
+          corrections = suite;
+          confirmations = validations;
+        } catch {
+          message.textContent = "Stockage indisponible. Modifications non enregistrées.";
+          return;
+        }
+        editeur.close();
+        document.querySelectorAll("#grille-recettes .profil").forEach(b => afficherProfil(b,b.recette));
+      };
+      editeur.showModal();
     }
 
     function preparerChoix() {
@@ -2479,6 +2565,7 @@
     function fermerEspace(message, reessayer = false) {
       outils.activer(false);
       outils.retenir(null);
+      editeur.close();
       choixPlat.close();
       document.body.classList.remove("connecte");
       etatConnexion.textContent = message;
@@ -2840,6 +2927,7 @@
           return;
         }
         compteActif = utilisateur;
+        try { chargerProfils(); } catch { corrections.clear(); confirmations.clear(); }
         chargerFavoris();
         dateArchive.value = lundiLocal(new Date());
         chargerArchives();
@@ -2851,6 +2939,7 @@
             effacerDonneesFamiliales();
             outils.activer(false);
             outils.retenir(null);
+            editeur.close();
             choixPlat.close();
             document.body.classList.remove("connecte");
             location.replace(location.pathname);

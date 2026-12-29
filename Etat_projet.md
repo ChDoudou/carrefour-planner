@@ -67,3 +67,11 @@ Le sélecteur recherche les noms et ingrédients dans toutes les recettes. Il pr
 Dans Planning → Réglages, six options activées par défaut permettent de limiter chaque viande ou féculent à deux repas, de viser un plat de poisson et un plat végétarien, de favoriser légèrement les favoris et d’espacer les plats similaires. La génération et le remplacement automatique prennent en compte les repas déjà retenus. Les restes sont ignorés. Les objectifs de variété peuvent primer sur l’historique et les promotions.
 
 Ces objectifs sont souples. Le classement utilise des mots-clés dans le titre et les ingrédients. Il peut se tromper, notamment pour les fiches incomplètes ou les produits composés. Les favoris et l’historique ne sont pas synchronisés entre appareils.
+
+## Reconnaissance des ingrédients
+
+Le générateur et les cartes de recettes utilisent `ingredients.js`. Les correspondances portent sur le libellé complet normalisé. Les suggestions du moteur des promotions restent indicatives. Un ingrédient inconnu ou une fiche vide exclut la recette de l’objectif végétarien. Un bouillon de poulet exclut aussi cet objectif sans compter comme une portion de poulet.
+
+Dans Recettes, « Modifier les catégories » permet de corriger un ingrédient pour toutes les fiches du compte sur ce navigateur. « Auto » retire la correction. « Confirmer la recette » valide la fiche courante lorsque toutes les lignes ont une catégorie. Une modification du titre, des noms d’ingrédients ou des catégories impose une nouvelle validation. Ces indications ne certifient ni la composition ni les allergènes.
+
+Test du dictionnaire et des statuts avec `node --test tests/ingredients.test.js`.
