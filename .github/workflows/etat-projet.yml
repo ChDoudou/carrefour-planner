@@ -1,0 +1,48 @@
+name: Suivi de la documentation
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  documentation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Vérifier Etat_projet.md
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          TIP: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          avertir() {
+            echo "::warning::$1"
+            echo "⚠️ $1" >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            BASE=$(git merge-base "$BASE" "$TIP")
+          elif [[ "$BASE" =~ ^0+$ ]]; then
+            # Premier push d’une branche, sans révision précédente.
+            BASE=$(git merge-base origin/main "$TIP" || git hash-object -t tree /dev/null)
+          fi
+          if ! git cat-file -e "$BASE" 2>/dev/null; then
+            avertir "Révision précédente indisponible. Vérifier manuellement Etat_projet.md."
+            exit 0
+          fi
+
+          fichiers=$(git diff --name-only --no-renames "$BASE" "$TIP" -- \
+            '*.html' '*.js' '*.mjs' '*.css' '*.webmanifest' '*.json' \
+            '*.png' '*.svg' '*.ico' '*.jpg' '*.jpeg' '*.webp' '*.woff*' \
+            ':(exclude)tests/**' ':(exclude).github/**')
+          if [[ -z "$fichiers" ]]; then
+            echo "Aucun fichier du site modifié." >> "$GITHUB_STEP_SUMMARY"
+          elif [[ ! -s Etat_projet.md ]] || git diff --quiet -w --ignore-blank-lines "$BASE" "$TIP" -- Etat_projet.md; then
+            avertir "Le site a changé. Pense à mettre à jour Etat_projet.md avec les changements et les tests."
+          else
+            echo "Site et Etat_projet.md modifiés ensemble." >> "$GITHUB_STEP_SUMMARY"
+          fi

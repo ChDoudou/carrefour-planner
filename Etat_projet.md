@@ -4,6 +4,12 @@ Chaque mardi, récupérer les remises immédiates du Drive Carrefour d’Auchy-l
 
 Document commun au PC et à GitHub, mis à jour le 31 décembre 2026. La version contrôlée correspond à `bf649f1` sur `origin/main`. Les essais locaux ne certifient pas le déploiement sur [GitHub Pages](https://chdoudou.github.io/carrefour-planner/).
 
+## Contrôle GitHub de la documentation — 31 décembre 2026
+
+Codex suit `AGENTS.md` pour actualiser ce document après les changements fonctionnels. À chaque push ou pull request, le workflow [Suivi de la documentation](.github/workflows/etat-projet.yml) compare les fichiers du site et `Etat_projet.md` sur l’ensemble des changements. Il exclut les tests et le dossier `.github`. Un oubli produit un avertissement dans GitHub Actions et son résumé, sans bloquer la publication. Le contrôle ne réécrit aucun fichier et ne juge pas la pertinence du texte.
+
+Sept essais locaux du script sur l’historique Git ont réussi avant publication. Les simulations de push et de pull request ont signalé un changement du site sans documentation et accepté les changements accompagnés. Les trois autres cas couvraient le document seul, les consignes seules et la création d’une branche au niveau de `main`.
+
 ## Synchronisation des promotions
 
 Le 31 décembre 2026, la tâche Windows `SyncPromosCarrefourAuchy` a démarré à 6 h 18 et renvoyé le code 0. Le remplacement a été enregistré à 6 h 23, heure de Paris. Supabase contenait 2 006 offres sous sept libellés de rayon, avec une fin de cycle estimée au 4 janvier 2027. Ce contrôle ne confirme pas le passage du 29 décembre.
