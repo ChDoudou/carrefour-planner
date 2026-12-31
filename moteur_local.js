@@ -91,7 +91,7 @@ const donnees = {
       []
     ],
     "saucisse": [
-      "\\b(cocktails?|aperiti\\w*|mini|cuisine\\w*|plats?|lentilles?|haricots?|pommes? de terre\\w*|choucroute|rougail|cassoulet|sauce|puree|riz)\\b",
+      "\\b(cocktails?|aperiti\\w*|aperos?|seches?|sechees?|mini|cuisine\\w*|plats?|lentilles?|haricots?|pommes? de terre\\w*|choucroute|rougail|cassoulet|sauce|puree|riz)\\b",
       [
         "\\b(montbeliard|toulouse)\\b",
         "\\b(morteau|a cuire|fumees?)\\b"
@@ -2511,6 +2511,10 @@ const donnees = {
       "pâte de fruits",
       "Épicerie"
     ],
+    "pâte brisée": [
+      "pâte brisée",
+      "Frais / Crèmerie"
+    ],
     "pâte de pralin": [
       "pâte de pralin",
       "Épicerie"
@@ -2522,6 +2526,10 @@ const donnees = {
     "pâte miso": [
       "miso",
       "Épicerie"
+    ],
+    "pâte à pizza": [
+      "pâte à pizza",
+      "Frais / Crèmerie"
     ],
     "pâte à sucre": [
       "pâte à sucre",
@@ -2535,12 +2543,24 @@ const donnees = {
       "pâtes",
       "Épicerie"
     ],
+    "pâtes brisées": [
+      "pâte brisée",
+      "Frais / Crèmerie"
+    ],
+    "pâtes feuilletées": [
+      "pâte feuilletée",
+      "Frais / Crèmerie"
+    ],
     "pâtes fraiches": [
       "pâte fraîche",
       "Frais / Crèmerie"
     ],
     "pâtes fraîches": [
       "pâte fraîche",
+      "Frais / Crèmerie"
+    ],
+    "pâtes à pizza": [
+      "pâte à pizza",
       "Frais / Crèmerie"
     ],
     "pâtisseries à garnir choux": [
@@ -3324,7 +3344,10 @@ function preparer(produits) {
     const index = catalogue.filter(p => p.decision === "proposé" && (p.statut ?? "retenu") === "retenu")
         .map(p => ({p, mot:forme(p.mot_cle_matching), titre:forme(p.libelle).split(" ").map(radical)}));
     function rechercher(requete) {
-        const nom = forme(requete);
+        // Ne retirer le conditionnement que pour des pâtes à dérouler identifiées.
+        const nom = forme(requete)
+            .replace(/^(?:rouleaux? (?:de )?)?pates? (feuilletee|brisee)s?(?= |$)/, "pate $1")
+            .replace(/^(?:rouleaux? (?:de )?)?pates? a pizza(?= |$)/, "pate a pizza");
         const exacts = [], alternatives = [];
         if (!nom) return {exacts, alternatives};
         const candidats = new Set([obtenir(donnees.alias,nom,nom)]);
@@ -3338,14 +3361,16 @@ function preparer(produits) {
         for (const {p,mot,titre} of index) {
             if (candidats.has(mot)) exacts.push(p);
             else if (nom === "sucre vanille" && mot === "sucre vanilline") alternatives.push(p);
-            else if (termes.length > 1 && radical(mot) === termes[0]) {
+            else if (termes.length > 1 && (radical(mot) === termes[0] ||
+                     (mot.startsWith("pate ") && nom.startsWith(mot + " ")))) {
                 if (termes.every((m,i) => titre[i] === m) ||
                     (nom === "beurre doux" && titre.includes("doux") &&
                      !titre.some(m => ["sel","sale","demi"].includes(m)))) exacts.push(p);
             }
         }
         const filtre = termes[0] === "riz" && termes.length > 1 ? null : filtresNature.get(termes[0]);
-        if (!filtre || termes.slice(1).some(t =>
+        if (!filtre || (termes[0] === "saucisse" && ["seche","sechee","apero"].includes(termes[1])) ||
+            termes.slice(1).some(t =>
             ["cocktail","semoule","poudre","conserve","cuite","rapee","frit","frite"].includes(t)))
             return {exacts, alternatives};
         const notes = [];

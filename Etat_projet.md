@@ -4,6 +4,12 @@ Chaque mardi, récupérer les remises immédiates du Drive Carrefour d’Auchy-l
 
 Document commun au PC et à GitHub, mis à jour le 31 décembre 2026. Les essais locaux ne certifient pas le déploiement sur [GitHub Pages](https://chdoudou.github.io/carrefour-planner/).
 
+## Étape 54 — Pâtes à dérouler et saucisses, 31 décembre 2026
+
+La recherche de promotions reconnaît « rouleau » et « rouleaux de » devant les pâtes feuilletées, brisées et à pizza. Elle conserve les précisions comme « pure beurre » et distingue ces pâtes des pâtes alimentaires. Une recherche de saucisse ordinaire exclut les versions sèches, séchées et apéro. Une demande explicite comme « saucisses sèches » peut toujours trouver le produit. Ces règles concernent les promotions, sans réécriture des recettes ni modification des catégories alimentaires du planning.
+
+Les règles sont alignées dans `moteur_local.js` et dans le moteur Python local utilisé le mardi. Avant publication, les 30 tests Node et les quatre tests Python ont réussi, dont la comparaison de 457 requêtes et le contrôle de 129 références historiques. Avec Supabase simulé, les 38 contrôles Chromium ont réussi à 360 et 1 440 px. Un essai complémentaire sur ces deux formats a confirmé la présence de la pâte feuilletée et de la Montbéliard dans le brouillon et les courses, sans saucisse sèche. La collecte réelle n’a pas été relancée.
+
 ## Étape 53 — Choix d’un produit dans une recette, 31 décembre 2026
 
 Dans le brouillon, « Garder ce produit » mémorise la première offre. La flèche de changement mémorise aussi le produit choisi. Enregistrer la recette conserve le champ facultatif `promoLibelle` dans les ingrédients JSON. Modifier la quantité conserve ce choix. Renommer l’ingrédient ou sélectionner « Retour au choix automatique » le réinitialise.
