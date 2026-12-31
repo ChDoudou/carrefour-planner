@@ -1013,16 +1013,40 @@
         return {
           nom: (item.nom || "").trim().toLowerCase(),
           quantite: (item.quantite || "").trim(),
-          promoIndex: item.promoIndex !== undefined ? item.promoIndex : 0
+          promoIndex: item.promoIndex !== undefined ? item.promoIndex : 0,
+          ...(typeof item.promoLibelle === "string" && item.promoLibelle.trim()
+            ? { promoLibelle: item.promoLibelle } : {})
         };
       }).filter(i => i.nom);
     }
 
+    function cleProduit(libelle) {
+      return String(libelle || "").normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+    }
+
     function obtenirPromoSelectionnee(item) {
       const promos = trouverPromosPourIngredient(item.nom);
-      const idx = item.promoIndex !== undefined ? item.promoIndex : 0;
-      if (promos.length === 0 || idx < 0) return { promo: null, promos };
-      return { promo: promos[idx] || promos[0], promos };
+      if (item.promoIndex < 0) return { promo: null, promos };
+      if (item.promoLibelle) {
+        const cle = cleProduit(item.promoLibelle);
+        const promo = promos.find(p => cleProduit(p.libelle_brut) === cle);
+        return { promo: promo || null, promos, aRevoir: !promo };
+      }
+      // Un ancien indice positif ne permet pas de retrouver le produit d'origine.
+      if (item.promoIndex > 0) return { promo: null, promos, aRevoir: true };
+      return { promo: promos[0] || null, promos };
+    }
+
+    function definirPromo(item, choix) {
+      delete item.promoLibelle;
+      item.promoIndex = choix === "ignorer" ? -1 : 0;
+      if (choix?.libelle_brut) item.promoLibelle = choix.libelle_brut;
+    }
+
+    function messageChoixPromo(item) {
+      if (!item.promoLibelle) return "Ancien choix à vérifier";
+      const statut = catalogueIncomplet ? "Offre non vérifiée" : "Offre indisponible";
+      return statut + " · " + echapperTexte(item.promoLibelle);
     }
 
     function trouverPromosPourIngredient(ingredient) {
@@ -1262,7 +1286,7 @@
       const ligne = !quantite && separerQuantite(nom);
       const nouveau = ligne ? {nom: ligne[2].trim(), quantite: ligne[1].trim()} : {nom, quantite};
       if (ingredientEnEdition) {
-        if (ingredientEnEdition.nom !== nouveau.nom) ingredientEnEdition.promoIndex = 0;
+        if (ingredientEnEdition.nom !== nouveau.nom) definirPromo(ingredientEnEdition, "auto");
         Object.assign(ingredientEnEdition, nouveau);
       } else ingredientsBrouillon.push({...nouveau, promoIndex: 0});
       terminerEditionIngredient();
@@ -1276,11 +1300,15 @@
       afficherBrouillonIngredients();
     }
 
-    function changerPromoBrouillon(index, totalPromos) {
+    function changerPromoBrouillon(index, action = "suivante") {
       const item = ingredientsBrouillon[index];
       if (!item) return;
-      const courant = item.promoIndex !== undefined ? item.promoIndex : 0;
-      item.promoIndex = courant + 1 < totalPromos ? courant + 1 : -1;
+      const { promo, promos } = obtenirPromoSelectionnee(item);
+      if (action === "suivante") {
+        definirPromo(item, promos[promos.indexOf(promo) + 1] || "ignorer");
+      } else {
+        definirPromo(item, action === "garder" ? promo : action);
+      }
       afficherBrouillonIngredients();
     }
 
@@ -1292,8 +1320,8 @@
       }
 
       conteneur.innerHTML = ingredientsBrouillon.map((item, idx) => {
-        const { promo: topPromo, promos } = obtenirPromoSelectionnee(item);
-        const promoIdx = item.promoIndex !== undefined ? item.promoIndex : 0;
+        const { promo: topPromo, promos, aRevoir } = obtenirPromoSelectionnee(item);
+        const promoIdx = promos.indexOf(topPromo);
         const enPromo = Boolean(topPromo);
         const libelleEchappe = topPromo ? topPromo.libelle_brut.replace(/'/g, "\\'") : "";
 
@@ -1309,14 +1337,19 @@
                 <span>${topPromo.type_remise}${remiseConditionnelle(topPromo) ? " · sous condition" : ""}</span>
                 <span class="opacity-95">• ${topPromo.libelle_brut} (${topPromo.prix_promo}) ↗</span>
               </button>
-              <button type="button" onclick="changerPromoBrouillon(${idx}, ${promos.length})" title="Changer de promo ou ignorer" class="bg-emerald-200 hover:bg-emerald-300 text-emerald-900 px-2 py-0.5 rounded-full text-[11px] font-bold">
+              <button type="button" onclick="changerPromoBrouillon(${idx})" title="Changer de promo ou ignorer" class="bg-emerald-200 hover:bg-emerald-300 text-emerald-900 px-2 py-0.5 rounded-full text-[11px] font-bold">
                 ↻ ${promos.length > 1 ? `(${promoIdx + 1}/${promos.length})` : 'Ignorer'}
               </button>
-            ` : (promos.length > 0 ? `
-              <button type="button" onclick="changerPromoBrouillon(${idx}, ${promos.length})" class="text-[11px] text-emerald-700 underline">
-                Remettre promo (${promos.length})
+              ${!item.promoLibelle ? `<button type="button" onclick="changerPromoBrouillon(${idx}, 'garder')" class="underline">Garder ce produit</button>` : 'Produit choisi'}
+            ` : aRevoir ? `
+              <span class="break-words">${messageChoixPromo(item)}</span>
+              <button type="button" onclick="changerPromoBrouillon(${idx}, 'ignorer')" class="underline">Ignorer</button>
+            ` : ''}
+            ${item.promoLibelle || aRevoir || item.promoIndex < 0 ? `
+              <button type="button" onclick="changerPromoBrouillon(${idx}, 'auto')" class="text-[11px] text-emerald-700 underline">
+                ${item.promoIndex < 0 && promos.length ? 'Remettre promo (' + promos.length + ') · ' : ''}Retour au choix automatique
               </button>
-            ` : '')}
+            ` : ''}
             <button type="button" onclick="retirerIngredientBrouillon(${idx})" aria-label="Supprimer cet ingrédient" class="ml-auto sm:ml-1 inline-flex items-center justify-center w-6 h-6 rounded-full bg-red-100 text-red-700 hover:bg-red-200 font-bold text-xs shrink-0">✕</button>
           </span>
         `;
@@ -1615,8 +1648,8 @@
       const enrichies = recettes.map(r => {
         const ingsNormalises = normaliserIngredientsRecette(r.ingredients);
         const detailsIng = ingsNormalises.map(ing => {
-          const { promo, promos } = obtenirPromoSelectionnee(ing);
-          return { ...ing, promoChoisie: promo, promos };
+          const { promo, promos, aRevoir } = obtenirPromoSelectionnee(ing);
+          return { ...ing, promoChoisie: promo, promos, aRevoir };
         });
         const nbEnPromo = detailsIng.filter(d => Boolean(d.promoChoisie)).length;
         const partPromo = detailsIng.length ? nbEnPromo / detailsIng.length : 0;
@@ -1649,6 +1682,7 @@
                         ? `<span class="text-[10px] font-bold bg-emerald-600 text-white px-1.5 py-0.5 rounded shrink-0">${topPromo.type_remise}${remiseConditionnelle(topPromo) ? " · sous condition" : ""} (${topPromo.prix_promo})</span>`
                         : '<span class="text-slate-400">standard</span>'}
                     </div>
+                    ${d.aRevoir ? `<span class="break-words">${messageChoixPromo(d)}</span>` : ''}
                     ${topPromo ? `
                       <button type="button" onclick="voirPromo('${libelleEchappe}')" class="text-left text-[11px] text-emerald-700 hover:text-emerald-950 underline flex items-center justify-between gap-1">
                         <span class="truncate">👉 ${topPromo.libelle_brut}</span>

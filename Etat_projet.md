@@ -4,6 +4,14 @@ Chaque mardi, récupérer les remises immédiates du Drive Carrefour d’Auchy-l
 
 Document commun au PC et à GitHub, mis à jour le 31 décembre 2026. Les essais locaux ne certifient pas le déploiement sur [GitHub Pages](https://chdoudou.github.io/carrefour-planner/).
 
+## Étape 53 — Choix d’un produit dans une recette, 31 décembre 2026
+
+Dans le brouillon, « Garder ce produit » mémorise la première offre. La flèche de changement mémorise aussi le produit choisi. Enregistrer la recette conserve le champ facultatif `promoLibelle` dans les ingrédients JSON. Modifier la quantité conserve ce choix. Renommer l’ingrédient ou sélectionner « Retour au choix automatique » le réinitialise.
+
+Le moteur recherche le libellé complet parmi les offres compatibles, en ignorant les écarts de casse et d’espacement. Le prix et la remise viennent du catalogue courant. Si le produit disparaît, la recette le signale et les courses gardent le nom et la quantité sans promotion. Le choix reste mémorisé pour un éventuel retour. Sans EAN en base, deux produits de libellé identique restent indiscernables et un libellé modifié peut empêcher la reconnaissance.
+
+Avant publication, les 18 tests Node ont réussi, dont cinq dans `tests/choix-promo.test.js`. Les 38 contrôles Chromium sur 360 et 1 440 px ont réussi avec Supabase simulé. Sur les deux formats, après enregistrement simulé et retrait de la Morteau, les quatre saucisses restent dans la liste sans substitution par la Montbéliard. Le retour au mode automatique fonctionne. La persistance entre appareils reste à vérifier.
+
 ## Étape 52 — Chargement du catalogue, 31 décembre 2026
 
 L’audit SQL a reproduit 234 identifiants en double entre les deux anciennes pages triées par rayon. Avec un tri par rayon puis par identifiant, trois lectures ont restitué les 2 006 identifiants distincts. Ces mesures concernent les requêtes SQL de l’audit.
@@ -50,7 +58,7 @@ Après connexion, l’accueil affiche les repas du jour et du lendemain selon le
 - **Recettes** — La saisie et l’import reconnaissent une quantité en début de ligne. On peut modifier un ingrédient sur place. Changer son nom réinitialise le choix de promotion.
 - **Riz** — Pour « riz » seul, le moteur privilégie le riz nature et écarte notamment le riz cantonais et le riz au lait. Ce filtre ne s’applique pas aux demandes composées.
 - **Remises** — La mention « sous condition » signale certaines offres liées au nombre d’articles achetés.
-- Le site utilise encore `promoIndex`. Un choix par position peut changer de produit après un renouvellement. Le moteur privilégie les ingrédients nature pour les saucisses, carottes, oignons et lentilles. Il n’optimise ni le coût du panier ni le nombre de paquets.
+- Sans `promoLibelle`, les anciens ingrédients texte et les indices zéro restent automatiques. Un ancien indice positif seul est signalé comme « Ancien choix à vérifier » et reste sans promotion. L’indice -1 ignore les promotions. Le moteur n’optimise ni le coût du panier ni le nombre de paquets.
 - Dans **Recettes**, les plats sont classés par pourcentage décroissant d’ingrédients associés à une promotion. À pourcentage égal, le plat qui compte le plus d’ingrédients en promotion arrive en premier. Le score « 3/4 en promo · 75 % » décrit la part des ingrédients concernés. Il ne garantit aucune économie.
 - Le menu « Ajouter au planning » propose les créneaux libres. Les ingrédients en texte et les objets avec `nom`, `quantite` et `promoIndex` restent acceptés. La valeur -1 indique une absence de promotion. Un ingrédient sans offre, prix ou EAN garde son nom et sa quantité.
 - Dans Recettes, ouvrir « Créer une recette », coller un lien HTTPS de Marmiton, Cuisine AZ, 750g ou Journal des Femmes et choisir « Importer la recette ». Le brouillon reste modifiable et les promotions sont recherchées avec le moteur du site. L’import préserve la saisie en cours. Le collage manuel reste disponible en cas d’échec.
@@ -148,7 +156,7 @@ Le script local `web/controle51.cjs` reprend la capture de 1 973 promotions de l
 2. [ ] **Vérifier la fin des courses et les changements de compte.** Terminer hors ligne, reconnecter et contrôler que le planning et le placard restent intacts. Vérifier qu’un autre compte ne récupère pas les changements en attente du premier.
 3. [ ] **Retester le partage Android avec doublons.** Depuis Keep, partager une liste à cocher avec doublons et articles déjà cochés, puis vérifier le bilan des ajouts et des lignes ignorées. Rouvrir l’application et vérifier que le partage ne s’importe pas une seconde fois.
 4. [ ] **Vérifier le parcours recette → planning → courses.** Importer une URL, corriger un ingrédient, enregistrer, verrouiller le repas et régénérer la semaine. Contrôler le créneau et la liste obtenue.
-5. [ ] **Contrôler le catalogue après publication.** Comparer le nombre d’identifiants distincts chargé sur le site au total Supabase du même cycle.
+5. [x] **Catalogue vérifié après publication de l’étape 52.** La fonction publiée au commit `3e384bf` a chargé 2 006 identifiants distincts pour 2 006 offres en base.
 6. [ ] Vérifier le collage vers Keep, la veille sur téléphone, la diversité des menus avec plusieurs recettes et la sélection des offres proches de leur échéance.
 
 ## Fonctionnalités présentes dans le code
