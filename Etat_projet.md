@@ -2,7 +2,13 @@
 
 Chaque mardi, récupérer les remises immédiates du Drive Carrefour d’Auchy-les-Mines. L’utilisateur veut enregistrer ses recettes, choisir ses repas et obtenir en quelques clics une liste qui privilégie les promotions pertinentes. Les prix sont informatifs. Un ingrédient ordinaire doit rester dans la liste même sans offre.
 
-Document commun au PC et à GitHub, mis à jour le 31 décembre 2026. Les essais locaux ne certifient pas le déploiement sur [GitHub Pages](https://chdoudou.github.io/carrefour-planner/).
+Document commun au PC et à GitHub, mis à jour le 1er janvier 2027. Les essais locaux ne certifient pas le déploiement sur [GitHub Pages](https://chdoudou.github.io/carrefour-planner/).
+
+## Étape 56 — Tests automatiques, 1er janvier 2027
+
+Le workflow [Tests Python et JavaScript](.github/workflows/tests.yml) est prévu pour les push, les pull requests et les lancements manuels. Deux tâches indépendantes utilisent les machines Ubuntu standard de GitHub, avec Node.js 24 et Python 3.13 dans un environnement virtuel. Le résumé Python indique les tests ignorés et leur motif. Les services sont simulés. Aucun secret de production, navigateur ou lancement de la tâche Windows n’est nécessaire. Un échec est visible dans Actions et ne bloque pas à lui seul GitHub Pages.
+
+Avant publication, le YAML a été analysé localement et les 30 tests JavaScript ont réussi sous Node.js 26. Dans une copie Windows sans captures ni contrat SQL, le bloc Python du workflow a réussi 20 tests et en a signalé 10 comme ignorés. Une erreur volontaire dans la copie a renvoyé le code 1. Une installation neuve des dépendances avait également réussi sur un clone Windows du commit `cecd818`. La première exécution sur Ubuntu reste à vérifier après le push.
 
 ## Étape 55 — Préparation des scripts Python pour GitHub, 31 décembre 2026
 

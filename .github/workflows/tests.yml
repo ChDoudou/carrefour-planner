@@ -1,0 +1,60 @@
+name: Tests Python et JavaScript
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  javascript:
+    name: JavaScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Tester le site et le moteur
+        run: node --test tests/*.test.js
+
+  python:
+    name: Python et comparaison des moteurs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Le test de correspondance appelle tester_moteur.cjs.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Installer les dépendances dans un environnement isolé
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          source "$RUNNER_TEMP/venv/bin/activate"
+          python -m pip install -r requirements.txt
+          python -m pip check
+      - name: Tester les scripts avec les services simulés
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -B -X utf8 - <<'PY'
+          import os
+          import unittest
+
+          modules = ["test_classification_locale", "test_lentille_saucisse",
+                     "test_direct", "test_mardi", "test_sync_promos"]
+          suite = unittest.defaultTestLoader.loadTestsFromNames(modules)
+          bilan = unittest.TextTestRunner(verbosity=2).run(suite)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as sortie:
+              print("### Tests Python", file=sortie)
+              print(f"{bilan.testsRun} tests au total, dont {len(bilan.skipped)} ignorés.", file=sortie)
+              for cas, raison in bilan.skipped:
+                  print(f"- `{cas.id()}` — {raison}", file=sortie)
+          raise SystemExit(0 if bilan.wasSuccessful() and bilan.testsRun > len(bilan.skipped) else 1)
+          PY
