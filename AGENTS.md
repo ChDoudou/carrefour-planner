@@ -6,7 +6,7 @@
 - Répondre en français. Préserver le design, les libellés, la navigation et les fonctionnalités existantes sauf demande explicite.
 - Obtenir la validation de l’utilisateur avant de modifier le code du site, de créer un commit, de pousser ou de déployer. Respecter le périmètre validé. Un push sur `main` peut déclencher une publication.
 - Ne jamais lire, afficher, versionner ou publier `keys`, les fichiers `.env`, les clés privées ou les jetons secrets. Aucun secret dans le HTML public.
-- Laisser les scripts Python, `web/`, `.simulation-promos/` et `__pycache__/` hors de Git. Ne pas ajouter de documentation locale à un commit sans accord.
+- Seuls les 16 scripts Python explicitement autorisés à la racine par `.gitignore` peuvent être proposés pour un commit. Avant toute publication, vérifier les fichiers ajoutés et les données sensibles. Garder `test_site.py`, `web/`, `.simulation-promos/`, les environnements, les journaux et les captures hors de Git. Ne pas ajouter de documentation locale à un commit sans accord.
 
 ## Mise à jour de la documentation en local et dans le cloud
 
@@ -40,6 +40,8 @@
 - Ne pas lancer ce script pour tester l’interface. Pour une simulation du traitement sur capture locale, utiliser uniquement `python -B -X utf8 sync_promos.py --dry-run`. L’option `--direct` désigne un diagnostic distinct. `--collecter` implique un accès Carrefour. Le chemin historique `--gemini`, y compris pour les PDF, nécessite une demande explicite et peut consommer du quota.
 
 ## Vérification et publication
+
+- Dans le cloud, utiliser Python 3.13 et Node.js. Installer les dépendances dans un environnement isolé avec `python -m pip install -r requirements.txt`. Lancer `python -B -X utf8 -m unittest test_classification_locale test_lentille_saucisse test_direct test_mardi test_sync_promos` et `node --test tests/*.test.js`. Éviter la découverte automatique sur le PC, où `test_site.py` vise un site distant. Distinguer les tests réussis des tests ignorés faute de captures. Aucun accès de production n’est requis pour ces tests.
 
 - Utiliser selon les changements `test_lentille_saucisse.py` pour le moteur et `web/etape37/test_local.py` pour le site avec Supabase simulé. Ces essais utilisent des captures locales. Ne pas les remplacer silencieusement par des accès distants si les données manquent.
 - Le test de l’étape 37 est historique. Utiliser aussi `web/controle51.cjs` si disponible. Dans le cloud, vérifier les ressources présentes et utiliser les tests pertinents du dépôt, dont `node --test tests/ingredients.test.js` pour les ingrédients.

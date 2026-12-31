@@ -4,6 +4,12 @@ Chaque mardi, récupérer les remises immédiates du Drive Carrefour d’Auchy-l
 
 Document commun au PC et à GitHub, mis à jour le 31 décembre 2026. Les essais locaux ne certifient pas le déploiement sur [GitHub Pages](https://chdoudou.github.io/carrefour-planner/).
 
+## Étape 55 — Préparation des scripts Python pour GitHub, 31 décembre 2026
+
+La liste d’exceptions de `.gitignore` autorise 16 scripts Python à la racine. Le moteur et ses règles, la collecte, la synchronisation, les contrôles et les tests peuvent ainsi être sauvegardés ensemble. Le fichier `tester_moteur.cjs` sert à comparer les résultats Python et JavaScript. Le traitement réel du mardi reste sur le PC. Récupérer le dépôt ne recrée ni la tâche Windows ni ses paramètres privés.
+
+Vérifications avant publication avec Python 3.13.14 et Node.js sur le PC. Les 16 scripts compilent. Les 30 tests Python et les 30 tests Node ont réussi. Une copie temporaire des sources sans captures ni contrat SQL a exécuté 20 tests Python avec succès et en a ignoré 10 explicitement. Cet essai utilisait les bibliothèques installées sur le PC. Il reste à vérifier une installation neuve dans le cloud. Les contrôles statiques des fichiers proposés n’ont pas détecté de secret en clair.
+
 ## Étape 54 — Pâtes à dérouler et saucisses, 31 décembre 2026
 
 La recherche de promotions reconnaît « rouleau » et « rouleaux de » devant les pâtes feuilletées, brisées et à pizza. Elle conserve les précisions comme « pure beurre » et distingue ces pâtes des pâtes alimentaires. Une recherche de saucisse ordinaire exclut les versions sèches, séchées et apéro. Une demande explicite comme « saucisses sèches » peut toujours trouver le produit. Ces règles concernent les promotions, sans réécriture des recettes ni modification des catégories alimentaires du planning.
@@ -194,9 +200,21 @@ Depuis la racine du dépôt, lancer `python3 -m http.server 8000 --bind 127.0.0.
 - `manifest.webmanifest` déclare le partage Android. `partage-sw.js` gère sa réception et la page de secours.
 - `courses-hors-ligne.html` relit la copie locale et les modifications en attente. Le mode hors ligne couvre les courses uniquement.
 
-### Outils disponibles sur le PC uniquement
+### Tests Python sur un nouveau poste ou dans le cloud
 
-Consulter `AGENTS.md` sur le PC. Les scripts Python, captures, prototypes de `web/` et fichiers de travail locaux restent hors Git. Ne jamais publier de secrets. Vérifier la cible avant les tests, car `test_site.py` vise Netlify. Isoler les écritures de test de la production.
+Utiliser Python 3.13 et Node.js. Dans un environnement virtuel dédié et activé, lancer depuis la racine du dépôt les commandes suivantes. Aucun navigateur, compte familial ou accès de production n’est nécessaire pour ces tests.
+
+```sh
+python -m pip install -r requirements.txt
+python -B -X utf8 -m unittest -v test_classification_locale test_lentille_saucisse test_direct test_mardi test_sync_promos
+node --test tests/*.test.js
+```
+
+Le chemin historique Gemini est simulé en test. Sa dépendance facultative est exclue de l’installation courante. Les tests qui nécessitent les captures privées ou `remplacer_promos_semaine.sql` indiquent leur absence. Les analyses historiques de classification utilisant `verifier_matching.cjs` et les simulations sur capture restent locales.
+
+### Ressources réservées au PC
+
+Consulter `AGENTS.md` dans les deux environnements. Les captures, prototypes de `web/`, journaux, paramètres privés et fichiers de travail locaux restent hors Git. Éviter la découverte automatique des tests sur le PC, car `test_site.py` vise Netlify. Isoler les écritures de test de la production.
 
 - Garder les règles de `moteur_local.py` et `moteur_local.js` cohérentes. Exécuter directement le premier régénère une partie du second. Comparer les moteurs avec `python -B -X utf8 test_lentille_saucisse.py`.
 - Tester les services simulés avec `python -B -X utf8 -m unittest test_mardi test_direct test_sync_promos`. Pour simuler la collecte sur capture uniquement, utiliser `python -B -X utf8 sync_promos.py --dry-run`. Sans argument, le traitement est réel.

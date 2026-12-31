@@ -1,6 +1,34 @@
 *.py
+# Seuls les scripts contrôlés à la racine peuvent être versionnés.
+!/bilan_direct.py
+!/classification_locale.py
+!/classification_recettes.py
+!/extraction_directe.py
+!/mesurer_recettes.py
+!/moteur_local.py
+!/qualite_promos.py
+!/simulation_directe.py
+!/sync_promos.py
+!/test_classification_locale.py
+!/test_direct.py
+!/test_lentille_saucisse.py
+!/test_mardi.py
+!/test_sync_promos.py
+!/tester_recettes.py
+!/verifier_offres.py
 __pycache__/
+.venv/
+*.pyc
 .env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*.log
+/.codex-attachments/
+/ETAT_PROJET.local-*.md
 web/
 
 keys
+/.simulation-promos/

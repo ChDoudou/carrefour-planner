@@ -1,0 +1,5 @@
+# Python 3.13 — versions des dépendances directes du traitement et des tests.
+playwright==1.66.0
+pydantic==2.14.4
+supabase==2.34.1
+# Le module historique facultatif google-genai (3.9.0 sur le PC) est simulé en test.
