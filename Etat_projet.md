@@ -2,7 +2,15 @@
 
 Chaque mardi, récupérer les remises immédiates du Drive Carrefour d’Auchy-les-Mines. L’utilisateur veut enregistrer ses recettes, choisir ses repas et obtenir en quelques clics une liste qui privilégie les promotions pertinentes. Les prix sont informatifs. Un ingrédient ordinaire doit rester dans la liste même sans offre.
 
-Document commun au PC et à GitHub, mis à jour le 31 décembre 2026. La version contrôlée correspond à `bf649f1` sur `origin/main`. Les essais locaux ne certifient pas le déploiement sur [GitHub Pages](https://chdoudou.github.io/carrefour-planner/).
+Document commun au PC et à GitHub, mis à jour le 31 décembre 2026. Les essais locaux ne certifient pas le déploiement sur [GitHub Pages](https://chdoudou.github.io/carrefour-planner/).
+
+## Étape 52 — Chargement du catalogue, 31 décembre 2026
+
+L’audit SQL a reproduit 234 identifiants en double entre les deux anciennes pages triées par rayon. Avec un tri par rayon puis par identifiant, trois lectures ont restitué les 2 006 identifiants distincts. Ces mesures concernent les requêtes SQL de l’audit.
+
+Dans `index.html`, le site demande désormais jusqu’à 1 000 offres par page, sans limite globale fixe. Il avance du nombre de lignes reçues et vérifie le total annoncé par Supabase à chaque page. En cas d’erreur, de doublon ou de total incohérent, les offres reçues restent consultables sans doublon. Une alerte commune aux cinq onglets propose de recharger la page. Deux versions successives du catalogue de même taille peuvent encore se mélanger si le remplacement intervient entre deux lectures.
+
+Tests locaux sur Supabase simulé avant publication. Les 12 scénarios de `tests/catalogue.test.js` et le test des ingrédients ont réussi avec `node --test tests/*.test.js`. Les 38 contrôles Chromium de `web/controle51.cjs` ont réussi à 360 et 1 440 px avec 1 973 offres. Une panne simulée de la deuxième page a laissé 1 000 offres accessibles, avec l’alerte dans les cinq onglets, les recettes et le planning disponibles sur les deux formats. Le nombre d’offres distinctes chargé par le site connecté reste à confirmer après publication.
 
 ## Contrôle GitHub de la documentation — 31 décembre 2026
 
@@ -140,7 +148,7 @@ Le script local `web/controle51.cjs` reprend la capture de 1 973 promotions de l
 2. [ ] **Vérifier la fin des courses et les changements de compte.** Terminer hors ligne, reconnecter et contrôler que le planning et le placard restent intacts. Vérifier qu’un autre compte ne récupère pas les changements en attente du premier.
 3. [ ] **Retester le partage Android avec doublons.** Depuis Keep, partager une liste à cocher avec doublons et articles déjà cochés, puis vérifier le bilan des ajouts et des lignes ignorées. Rouvrir l’application et vérifier que le partage ne s’importe pas une seconde fois.
 4. [ ] **Vérifier le parcours recette → planning → courses.** Importer une URL, corriger un ingrédient, enregistrer, verrouiller le repas et régénérer la semaine. Contrôler le créneau et la liste obtenue.
-5. [ ] **Fiabiliser le catalogue.** Dans `index.html`, les deux requêtes couvrent au maximum 2 501 promotions. Seule l’erreur de la première est contrôlée avant assemblage. Simuler un échec de la seconde et prévoir un avertissement si le catalogue est incomplet.
+5. [ ] **Contrôler le catalogue après publication.** Comparer le nombre d’identifiants distincts chargé sur le site au total Supabase du même cycle.
 6. [ ] Vérifier le collage vers Keep, la veille sur téléphone, la diversité des menus avec plusieurs recettes et la sélection des offres proches de leur échéance.
 
 ## Fonctionnalités présentes dans le code

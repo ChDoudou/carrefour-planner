@@ -195,6 +195,10 @@
   </header>
 
   <main class="max-w-7xl mx-auto px-4 py-6">
+    <p id="alerte-catalogue" role="alert" hidden class="mb-4 rounded-lg border border-amber-400 bg-amber-50 p-3 text-sm text-amber-950">
+      Catalogue incomplet. Certaines promotions peuvent manquer.
+      <button type="button" class="font-semibold underline" onclick="location.reload()">Actualiser la page</button>
+    </p>
 
     <section id="vue-accueil" class="vue-onglet max-w-5xl mx-auto space-y-4">
       <div class="flex items-center justify-between gap-2">
@@ -927,27 +931,50 @@
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
+    async function chargerCatalogue() {
+      const offres = new Map();
+      const taille = 1000;
+      let total;
+      let debut = 0;
+      try {
+        do {
+          // Un même rayon peut occuper plusieurs pages. L'identifiant départage les offres.
+          const { data, error, count } = await db.from("promos_semaine")
+            .select("*", { count: "exact" })
+            .order("rayon", { ascending: true })
+            .order("id", { ascending: true })
+            .range(debut, debut + taille - 1);
+          if (error || !Array.isArray(data) || !Number.isSafeInteger(count) || count < 0) break;
+          if (total === undefined) total = count;
+          if (count !== total || debut + data.length > total) break;
+          for (const offre of data) {
+            if (offre?.id != null) offres.set(String(offre.id), offre);
+          }
+          // Le serveur peut plafonner les réponses en dessous de la taille demandée.
+          debut += data.length;
+          if (!data.length || offres.size !== debut) break;
+        } while (debut < total);
+      } catch {
+        // Une coupure ne doit pas empêcher l'ouverture des recettes et du planning.
+      }
+      return { offres: [...offres.values()], incomplet: offres.size !== total };
+    }
+
     async function initialiser() {
       if (!db || SUPABASE_ANON_KEY.includes("VOTRE_CLE")) {
         document.getElementById("compteur-promos").textContent = "⚠️ Clé SUPABASE_ANON_KEY manquante dans index.html";
         return;
       }
 
-      const [res1, res2, resRecettes, resPlanning] = await Promise.all([
-        db.from("promos_semaine").select("*").order("rayon", { ascending: true }).range(0, 999),
-        db.from("promos_semaine").select("*").order("rayon", { ascending: true }).range(1000, 2500),
+      const [catalogue, resRecettes, resPlanning] = await Promise.all([
+        chargerCatalogue(),
         db.from("recettes").select("*").order("created_at", { ascending: false }),
         db.from("planning_semaine").select("*")
       ]);
 
-      catalogueIncomplet = !!(res1.error || res2.error);
-      if (res1.error) {
-        afficherAccueil();
-        document.getElementById("compteur-promos").textContent = "Erreur Supabase : " + res1.error.message;
-        return;
-      }
-
-      toutesLesPromos = [...(res1.data || []), ...(res2.data || [])];
+      catalogueIncomplet = catalogue.incomplet;
+      document.getElementById("alerte-catalogue").hidden = !catalogueIncomplet;
+      toutesLesPromos = catalogue.offres;
       // Garder les fiches originales pour le catalogue et les ajouts manuels.
       moteurPromos = window.MoteurLocal?.preparer(toutesLesPromos);
       motsClesPromos = [...new Set(toutesLesPromos.map(p => (p.mot_cle_matching || "").toLowerCase().trim()).filter(Boolean))].sort();
@@ -960,7 +987,9 @@
       if (planningDisponible) chargerOptionsPlanning();
       else etatPlanning.textContent = "Planning indisponible. Actualise la page avant de le modifier.";
 
-      document.getElementById("compteur-promos").textContent = `${toutesLesPromos.length} remises immédiates actives`;
+      document.getElementById("compteur-promos").textContent = catalogueIncomplet
+        ? `${toutesLesPromos.length} offres chargées · catalogue incomplet`
+        : `${toutesLesPromos.length} remises immédiates actives`;
       document.getElementById("badge-recettes").textContent = recettes.length;
 
       const rayonsUniques = [...new Set(toutesLesPromos.map(p => p.rayon).filter(Boolean))].sort();
@@ -1087,7 +1116,9 @@
         `${aAfficher.length} sur ${filtrees.length.toLocaleString("fr-FR")} promotion${filtrees.length === 1 ? "" : "s"}`;
       document.getElementById("plus-promos").hidden = aAfficher.length >= filtrees.length;
       if (aAfficher.length === 0) {
-        grille.innerHTML = `<p class="col-span-full text-center text-slate-500 py-10">Aucune promotion trouvée.</p>`;
+        grille.innerHTML = `<p class="col-span-full text-center text-slate-500 py-10">${catalogueIncomplet
+          ? "Aucune correspondance parmi les offres chargées."
+          : "Aucune promotion trouvée."}</p>`;
         return;
       }
 
