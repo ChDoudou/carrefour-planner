@@ -12,6 +12,27 @@ import simulation_directe as direct
 import sync_promos as sync
 
 
+def creer_capture_fictive(dossier):
+    """Jeu hors ligne pour la CI, sans écrasement des captures locales."""
+    from extraction_directe import normaliser
+    dossier.mkdir()
+    titres = ["Saucisses de Toulouse", "Pâte feuilletée", "Lentilles vertes",
+              "Beurre doux", "Oignons jaunes", "Carottes fraîches", "Riz basmati"]
+    cartes = []
+    for i in range(2006):
+        prefixe = f"020{i:09d}"
+        somme = sum(int(c) * (1 if j % 2 == 0 else 3) for j, c in enumerate(prefixe))
+        code = prefixe + str(-somme % 10)
+        carte = dict(chemin=f"/p/essai-{code}", titre=[f"{titres[i % len(titres)]} Test {i}"],
+                     formats=["250g"], unites=["8.00 € / KG"], montants=["2,00 €"],
+                     offres=["2 achetés = 3€"])
+        cartes.append(normaliser(carte, 1 + i // 30))
+    pages = cartes[-1]["page"]
+    capture = dict(cartes=cartes, pages=pages, totaux=[len(cartes)] * pages)
+    (dossier / "direct.json").write_text(json.dumps(capture), encoding="utf-8")
+    (dossier / "formats-direct.json").write_text(json.dumps({cartes[0]["id"]: "250g"}), encoding="utf-8")
+
+
 class TestsDirect(unittest.TestCase):
     def test_interdictions(self):
         for options in (["--direct"], ["--collecter"], ["--direct", "--dry-run", "catalogue.pdf"],
@@ -19,9 +40,9 @@ class TestsDirect(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 sync.main(options)
 
-    @unittest.skipUnless((sync.CACHE / "direct.json").is_file(),
-                         "Capture locale direct.json absente")
     def test_reprise_partielle(self):
+        if not (sync.CACHE / "direct.json").is_file():
+            self.skipTest("Capture direct.json absente")
         with tempfile.TemporaryDirectory() as dossier, contextlib.redirect_stdout(io.StringIO()):
             cache = Path(dossier)
             for fichier in ("direct.json", "formats-direct.json"):

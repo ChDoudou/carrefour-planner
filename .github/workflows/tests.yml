@@ -20,6 +20,27 @@ jobs:
       - name: Tester le site et le moteur
         run: node --test tests/*.test.js
 
+  interface:
+    name: Chromium mobile et ordinateur
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Préparer Chromium et la copie vérifiée de Tailwind
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ui" --ignore-scripts --no-audit --no-fund playwright@1.66.0
+          "$RUNNER_TEMP/ui/node_modules/.bin/playwright" install --with-deps --only-shell chromium
+          curl -fsSL --retry 3 https://cdn.tailwindcss.com/3.4.17 -o "$RUNNER_TEMP/tailwind.js"
+      - name: Tester les cinq onglets et la reprise de la synchronisation
+        run: NODE_PATH="$RUNNER_TEMP/ui/node_modules" node --test tests/interface.cjs
+        env:
+          TAILWIND_JS: ${{ runner.temp }}/tailwind.js
+
   python:
     name: Python et comparaison des moteurs
     runs-on: ubuntu-latest
@@ -45,14 +66,24 @@ jobs:
         run: |
           "$RUNNER_TEMP/venv/bin/python" -B -X utf8 - <<'PY'
           import os
+          import tempfile
           import unittest
+          from pathlib import Path
+          import sync_promos
+          from test_direct import creer_capture_fictive
 
+          # Les décorateurs des tests vérifient les captures à l'import.
+          temporaire = tempfile.TemporaryDirectory()
+          sync_promos.CACHE = Path(temporaire.name) / "simulation"
+          creer_capture_fictive(sync_promos.CACHE)
           modules = ["test_classification_locale", "test_lentille_saucisse",
                      "test_direct", "test_mardi", "test_sync_promos"]
           suite = unittest.defaultTestLoader.loadTestsFromNames(modules)
           bilan = unittest.TextTestRunner(verbosity=2).run(suite)
+          temporaire.cleanup()
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as sortie:
               print("### Tests Python", file=sortie)
+              print("Simulation sur 2 006 cartes fictives, sans accès à la production.", file=sortie)
               print(f"{bilan.testsRun} tests au total, dont {len(bilan.skipped)} ignorés.", file=sortie)
               for cas, raison in bilan.skipped:
                   print(f"- `{cas.id()}` — {raison}", file=sortie)
